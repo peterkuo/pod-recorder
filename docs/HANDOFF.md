@@ -72,3 +72,11 @@ node tools/preview.mjs
 ## 已知限制與下一步
 1. **待 GH 發布員單線建倉與 Pages 發布**：建立公開 Repo `peterkuo/pod-recorder`、推送 `main`、啟用 Pages、線上驗收後投遞 `directory-queue`。
 2. **Beta 轉正式版前**：補齊其餘 16 語系工具介面翻譯、實機麥克風長錄驗收、並通過 Persona QA 5 角色黑盒驗貨。
+
+## GitHub 發布紀錄（GH 發布員）
+- **發布時間**：2026-12-26T18:09:23.747Z
+- **GitHub 儲存庫**：https://github.com/peterkuo/pod-recorder（Public，分支 `main`）
+- **Pages 來源**：`main` 根目錄（`/`）
+- **正式網址**：https://peterkuo.github.io/pod-recorder/
+- **發布版號**：v001
+- **公關佇列**：已透過 `publish-app.mjs pod-recorder --sync --queue` 投遞至 `webApps` 待合批收錄。
