@@ -1,0 +1,4025 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="author" content="TaiOne">
+  <meta name="theme-color" content="#f4f2ec">
+  <meta name="description" content="Pod Recorder — a pure browser podcast recorder with real-time peak meter, high-pass filter, light denoise, markers and one-click WAV export. Zero uploads, no account.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Pod Recorder">
+  <meta property="og:description" content="Record clean voice in your browser with peak meter, high-pass filter, light denoise and one-click 16-bit WAV export. No login, no time limit.">
+  <title>Pod Recorder</title>
+  <meta name="robots" content="noindex">
+  <style>
+:root {
+  --bg: #f4f2ec;
+  --surface: #fcfbf7;
+  --surface-muted: #ebe8df;
+  --ink: #1f2421;
+  --ink-soft: #555c57;
+  --accent: #b83a2d;
+  --accent-hover: #9f2f23;
+  --sage: #2c5e4b;
+  --amber: #a86f0c;
+  --line: #dad6ca;
+  --line-strong: #c2bdb0;
+  --radius: 14px;
+  --radius-sm: 10px;
+  --tap-min: 44px;
+  --top-gap: 20px;
+  --shadow: 0 1px 2px rgba(31, 36, 33, 0.05), 0 8px 24px rgba(31, 36, 33, 0.04);
+  font: 100%/1.45 system-ui, -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  color-scheme: light;
+}
+
+@supports (height: 1svh) {
+  :root {
+    --top-gap: clamp(14px, 3svh, 36px);
+  }
+}
+
+@media (max-height: 520px) {
+  :root {
+    --top-gap: 12px;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + var(--top-gap))
+    max(14px, env(safe-area-inset-right, 0px))
+    max(20px, env(safe-area-inset-bottom, 0px))
+    max(14px, env(safe-area-inset-left, 0px));
+  overflow-x: hidden;
+  display: flex;
+  justify-content: center;
+}
+
+.shell {
+  width: min(100%, 66rem);
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Header (R100 & R042: quiet version + by TaiOne, non-interactive text) */
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: var(--tap-min);
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.app-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--surface);
+  flex-shrink: 0;
+}
+
+.brand-group strong {
+  font-size: 1.08rem;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.version-tag {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+  white-space: nowrap;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.state-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.state-badge::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sage);
+}
+
+.state-badge[data-state="recording"] {
+  background: #f5dfdc;
+  color: var(--accent);
+}
+
+.state-badge[data-state="recording"]::before {
+  background: var(--accent);
+  animation: pulseDot 1.1s ease-in-out infinite;
+}
+
+.state-badge[data-state="paused"] {
+  background: #f4ebd2;
+  color: var(--amber);
+}
+
+.state-badge[data-state="paused"]::before {
+  background: var(--amber);
+}
+
+.state-badge[data-state="playing"] {
+  background: #dfebe5;
+  color: var(--sage);
+}
+
+.state-badge[data-state="playing"]::before {
+  background: var(--sage);
+}
+
+@keyframes pulseDot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+/* Main two-column workspace on desktop, vertical flow on mobile */
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(270px, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.studio-card,
+.panel-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 18px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+
+.studio-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Readout & live metrics */
+.readout-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.timecode-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.timecode {
+  font-size: clamp(2.1rem, 5.2vw, 3.2rem);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum";
+  color: var(--ink);
+}
+
+.take-spec {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.meter-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.stat-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 64px;
+}
+
+.stat-label {
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.stat-value {
+  font-size: 0.96rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.stat-clips.has-clips .stat-value {
+  color: var(--accent);
+}
+
+/* Peak / RMS Meter */
+.meter-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.meter-canvas-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: #ece9e0;
+  border: 1px solid var(--line);
+}
+
+#meterCanvas {
+  width: 100%;
+  height: 36px;
+  display: block;
+  border-radius: 4px;
+}
+
+.clip-lamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #d8d4c8;
+  color: #6b706c;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.clip-lamp.active {
+  background: var(--accent);
+  color: #fff;
+}
+
+.meter-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+}
+
+.meter-alert {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Waveform Canvas */
+.wave-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#waveCanvas {
+  width: 100%;
+  height: 136px;
+  display: block;
+  border-radius: var(--radius-sm);
+  background: #efede5;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  touch-action: none;
+}
+
+#waveCanvas:focus-visible {
+  outline: 3px solid var(--sage);
+  outline-offset: 2px;
+}
+
+.wave-meta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.active-take-name {
+  text-align: center;
+  color: var(--ink);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Alerts & notices */
+.notice-banner {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: #f5dfdc;
+  border: 1px solid #e1b8b3;
+  color: #7a2118;
+  font-size: 0.86rem;
+}
+
+/* Buttons */
+button,
+select,
+input[type="text"],
+#offline {
+  font: inherit;
+  color: inherit;
+}
+
+button,
+select,
+#offline {
+  min-width: var(--tap-min);
+  min-height: var(--tap-min);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+a:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--sage);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--tap-min);
+  height: var(--tap-min);
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.icon-btn:hover {
+  background: var(--surface-muted);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  padding: 8px 14px;
+  font-weight: 600;
+  font-size: 0.94rem;
+  transition: background-color 0.12s ease, transform 0.08s ease;
+  white-space: nowrap;
+}
+
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.btn-record {
+  background: var(--accent);
+  color: #fff;
+  min-height: 52px;
+  padding: 10px 20px;
+}
+
+.btn-record:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.btn-record[aria-pressed="true"] {
+  background: var(--ink);
+}
+
+.rec-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+.btn-record[aria-pressed="true"] .rec-dot {
+  border-radius: 2px;
+  background: #ef6f61;
+}
+
+.btn-secondary {
+  background: var(--surface-muted);
+  border-color: var(--line);
+  color: var(--ink);
+  min-height: 52px;
+}
+
+.btn-secondary:hover:not(:disabled) {
+  background: #e1ddd2;
+}
+
+.btn-outline {
+  background: var(--surface);
+  border-color: var(--line-strong);
+  color: var(--ink);
+  min-height: 52px;
+}
+
+.btn-outline:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.btn-sub {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-compact {
+  min-height: var(--tap-min);
+  padding: 6px 12px;
+  font-size: 0.86rem;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+}
+
+.btn-compact:hover:not(:disabled) {
+  background: #e1ddd2;
+}
+
+.transport-bar {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1.25fr) auto auto auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+/* FX Clean-up Chain */
+.fx-bar {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.group-label {
+  display: block;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  min-height: 40px;
+  padding: 6px 11px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  font-weight: 600;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.chip[aria-pressed="true"] {
+  background: #e3ece7;
+  border-color: var(--sage);
+  color: var(--sage);
+}
+
+.fx-tuning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.gain-control {
+  flex: 1 1 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.gain-header {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.gain-header strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"] {
+  width: 100%;
+  accent-color: var(--sage);
+  min-height: 30px;
+  margin: 0;
+}
+
+.ab-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+}
+
+.seg-btn {
+  min-width: 72px;
+  min-height: 38px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.seg-btn[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.fx-footnote {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+/* Side Panel: Takes, Markers, Backup */
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.panel-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panel-card h2 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--surface-muted);
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-hint,
+.empty-note,
+.backup-note {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  line-height: 1.45;
+}
+
+.item-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+.marker-list {
+  max-height: 185px;
+}
+
+.take-item,
+.marker-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.take-item.active {
+  background: #ebe7dc;
+  border-color: var(--ink-soft);
+}
+
+.item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  padding: 2px 4px;
+  text-align: start;
+  min-height: 38px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.item-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-meta {
+  font-size: 0.76rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.item-actions {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.mini-btn {
+  min-width: 40px;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.mini-btn:hover {
+  background: var(--surface-muted);
+  color: var(--ink);
+}
+
+.mini-btn.danger:hover {
+  background: #f5dfdc;
+  color: var(--accent);
+}
+
+.marker-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.marker-composer input[type="text"] {
+  min-width: 0;
+  min-height: var(--tap-min);
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.86rem;
+}
+
+.backup-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Dialog / Help */
+dialog {
+  color: var(--ink);
+  width: min(94vw, 32rem);
+  max-height: 88dvh;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--surface);
+  padding: 20px;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.16);
+}
+
+dialog::backdrop {
+  background: rgba(25, 30, 27, 0.4);
+}
+
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dialog-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.dialog-top-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.share-btn {
+  width: 100%;
+  background: #e3ece7;
+  border-color: var(--sage);
+  color: var(--sage);
+}
+
+.prefs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 14px;
+}
+
+.prefs-section h3,
+dialog h3 {
+  margin: 8px 0 4px;
+  font-size: 0.94rem;
+}
+
+.field-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.field-row label {
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.field-row select {
+  min-width: max(7.4rem, 112px);
+  max-width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  font-size: 0.92rem;
+  white-space: nowrap;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.toggle-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--sage);
+}
+
+.guide-copy p {
+  margin: 0 0 10px;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
+dialog p {
+  margin: 6px 0 10px;
+  font-size: 0.9rem;
+}
+
+#update[hidden] {
+  display: none;
+}
+
+#update {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface-muted);
+  margin-top: 8px;
+}
+
+#update:disabled {
+  opacity: 0.55;
+}
+
+#updateStatus:not(:empty) {
+  display: block;
+  margin-block: 6px;
+  font-size: 0.88rem;
+  color: var(--sage);
+}
+
+#offline {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--surface-muted);
+  border: 1px solid var(--line-strong);
+  text-decoration: none;
+  font-weight: 600;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+#offline small {
+  font-weight: 400;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+/* Version history */
+#versions {
+  margin-block: 14px;
+  border-block: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+#versions summary {
+  display: list-item;
+  margin: 0;
+  padding-block: 12px;
+  min-height: 46px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#versions[open] {
+  padding-bottom: 10px;
+}
+
+.current-version {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+#pastVersions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+#pastVersions li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+#pastVersions div {
+  flex: 1 0 6rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+#pastVersions time {
+  display: block;
+  font-weight: 400;
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+#pastVersions span {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 2 0 max-content;
+  max-width: 100%;
+}
+
+#pastVersions a,
+#allVersions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-muted);
+  border: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  min-width: 48px;
+  min-height: 44px;
+}
+
+#allVersions {
+  width: 100%;
+  margin-top: 4px;
+}
+
+#versions [hidden] {
+  display: none;
+}
+
+footer {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+  font-size: 0.86rem;
+  color: var(--ink-soft);
+}
+
+.footer-links {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.footer-links a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--sage);
+  text-decoration: none;
+}
+
+.footer-links a:hover {
+  text-decoration: underline;
+}
+
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+/* R098 Top Layer Toast / Undo */
+#toast {
+  position: fixed;
+  inset: auto auto calc(env(safe-area-inset-bottom, 0px) + 18px) 50%;
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 0.9rem;
+  max-width: min(92vw, 26rem);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s ease;
+}
+
+#toast:popover-open,
+#toast.show {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.toast-undo {
+  min-width: auto;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.toast-undo[hidden] {
+  display: none;
+}
+
+/* Hidden utility */
+[hidden] {
+  display: none !important;
+}
+
+/* Responsive layout for tablets & phones (390x844 first-screen protection) */
+@media (max-width: 860px) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .studio-card,
+  .panel-card {
+    padding: 14px;
+  }
+
+  .studio-card {
+    gap: 11px;
+  }
+
+  .timecode {
+    font-size: 2.3rem;
+  }
+
+  .meter-stats {
+    gap: 10px;
+  }
+
+  .stat-cell {
+    min-width: 52px;
+  }
+
+  #waveCanvas {
+    height: 112px;
+  }
+
+  .transport-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .transport-bar .btn-record {
+    grid-column: 1 / -1;
+    order: -1;
+    min-height: 54px;
+    font-size: 1rem;
+  }
+
+  .transport-bar #exportWavBtn {
+    grid-column: 1 / -1;
+  }
+
+  .transport-bar #pauseBtn:not([hidden]) {
+    grid-column: 1 / -1;
+  }
+
+  .chip {
+    min-height: 44px;
+  }
+
+  .seg-btn {
+    min-height: 44px;
+  }
+
+  .ab-toggle {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+</style>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="app-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="9" y="3" width="6" height="11" rx="3"></rect>
+            <path d="M5 11a7 7 0 0 0 14 0"></path>
+            <line x1="12" y1="18" x2="12" y2="21"></line>
+            <line x1="8" y1="21" x2="16" y2="21"></line>
+          </svg>
+        </span>
+        <strong id="appTitle" data-text="appTitle">Pod Recorder</strong>
+        <small id="version" class="version-tag" dir="ltr">v001 · Beta by TaiOne</small>
+      </div>
+      <div class="topbar-actions">
+        <span id="stateBadge" class="state-badge" data-state="idle" role="status" aria-live="polite" data-text="statusIdle">Ready</span>
+        <button id="help" class="icon-btn" type="button" aria-label="Help" aria-haspopup="dialog">?</button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <section class="studio-card" aria-label="Studio Deck">
+        <div class="readout-row" dir="ltr">
+          <div class="timecode-wrap">
+            <output id="timecode" class="timecode">00:00.0</output>
+            <span id="takeSpec" class="take-spec">48 kHz · 16-bit WAV</span>
+          </div>
+          <div class="meter-stats">
+            <div class="stat-cell">
+              <span class="stat-label" data-text="peakLabel">Peak</span>
+              <strong id="peakDb" class="stat-value">−∞ dB</strong>
+            </div>
+            <div class="stat-cell">
+              <span class="stat-label" data-text="rmsLabel">RMS</span>
+              <strong id="rmsDb" class="stat-value">−∞ dB</strong>
+            </div>
+            <div class="stat-cell stat-clips">
+              <span class="stat-label" data-text="clipsLabel">Clips</span>
+              <strong id="clipCount" class="stat-value">0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="meter-panel">
+          <div class="meter-canvas-wrap">
+            <canvas id="meterCanvas" width="640" height="44" aria-hidden="true"></canvas>
+            <span id="clipLamp" class="clip-lamp" dir="ltr" aria-live="polite">CLIP</span>
+          </div>
+          <div class="meter-meta">
+            <span id="meterHint" data-text="meterScaleNote">Target speech around −18 to −6 dBFS</span>
+            <span id="meterAlert" class="meter-alert" role="alert" hidden></span>
+          </div>
+        </div>
+
+        <div class="wave-panel">
+          <canvas id="waveCanvas" width="800" height="148" tabindex="0" role="slider" aria-label="Waveform timeline" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></canvas>
+          <div class="wave-meta" dir="ltr">
+            <span id="playPos">00:00.0</span>
+            <span id="activeTakeName" class="active-take-name" dir="auto">Demo Take · Podcast Intro</span>
+            <span id="takeDuration">00:03.6</span>
+          </div>
+        </div>
+
+        <p id="noticeBanner" class="notice-banner" role="alert" hidden></p>
+
+        <div class="transport-bar">
+          <button id="markBtn" class="btn btn-secondary" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 4v16"></path>
+              <path d="M5 5h11l-2 4 2 4H5"></path>
+            </svg>
+            <span data-text="mark">Mark</span>
+          </button>
+
+          <button id="recordBtn" class="btn btn-record" type="button" aria-pressed="false">
+            <span class="rec-dot" aria-hidden="true"></span>
+            <span id="recordBtnLabel" data-text="record">Record</span>
+          </button>
+
+          <button id="pauseBtn" class="btn btn-secondary" type="button" hidden>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="9" y1="5" x2="9" y2="19"></line>
+              <line x1="15" y1="5" x2="15" y2="19"></line>
+            </svg>
+            <span id="pauseBtnLabel" data-text="pause">Pause</span>
+          </button>
+
+          <button id="playBtn" class="btn btn-secondary" type="button">
+            <svg id="playIcon" viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
+              <path d="M7 5v14l12-7z"></path>
+            </svg>
+            <span id="playBtnLabel" data-text="play">Play</span>
+          </button>
+
+          <button id="exportWavBtn" class="btn btn-outline" type="button">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 4v11"></path>
+              <path d="M7 11l5 5 5-5"></path>
+              <path d="M5 20h14"></path>
+            </svg>
+            <span id="exportWavLabel" data-text="exportWav">Save WAV</span>
+            <small id="wavSizeHint" class="btn-sub" dir="ltr"></small>
+          </button>
+        </div>
+
+        <div class="fx-bar">
+          <div class="fx-toggles" role="group" aria-labelledby="fxGroupLabel">
+            <span id="fxGroupLabel" class="group-label" data-text="fxTitle">Clean-up Chain</span>
+            <div class="chip-row">
+              <button id="fxHighpassBtn" class="chip" type="button" aria-pressed="true" data-text="fxHighpass">High-pass 80 Hz</button>
+              <button id="fxDenoiseBtn" class="chip" type="button" aria-pressed="true" data-text="fxDenoise">Light Denoise</button>
+              <button id="fxVoiceEqBtn" class="chip" type="button" aria-pressed="true" data-text="fxVoiceEq">Voice EQ</button>
+              <button id="fxLimiterBtn" class="chip" type="button" aria-pressed="true" data-text="fxLimiter">Clip Guard</button>
+              <button id="fxNormalizeBtn" class="chip" type="button" aria-pressed="false" data-text="fxNormalize">Normalize −18 dB</button>
+            </div>
+          </div>
+
+          <div class="fx-tuning">
+            <label class="gain-control" for="gainSlider">
+              <span class="gain-header">
+                <span data-text="fxGain">Input Gain</span>
+                <strong id="gainValue" dir="ltr">0.0 dB</strong>
+              </span>
+              <input id="gainSlider" type="range" min="-12" max="12" step="0.5" value="0">
+            </label>
+
+            <div class="ab-toggle" role="group" aria-label="Listen comparison">
+              <button id="listenProcessedBtn" class="seg-btn" type="button" aria-pressed="true" data-text="fxProcessed">Processed</button>
+              <button id="listenRawBtn" class="seg-btn" type="button" aria-pressed="false" data-text="fxRaw">Original</button>
+            </div>
+          </div>
+          <p class="fx-footnote" data-text="nonDestructiveHint">Raw audio is kept intact; filters apply cleanly on playback and WAV export.</p>
+        </div>
+      </section>
+
+      <aside class="side-panel">
+        <section class="panel-card" aria-labelledby="takesHeading">
+          <div class="panel-head">
+            <h2 id="takesHeading" data-text="takesTitle">Takes</h2>
+            <span id="takeCount" class="count-pill" dir="ltr">1</span>
+          </div>
+          <p id="demoHint" class="demo-hint" data-text="takeDemoHint">Try toggling High-pass and Denoise while playing this demo.</p>
+          <ul id="takesList" class="item-list"></ul>
+        </section>
+
+        <section class="panel-card" aria-labelledby="markersHeading">
+          <div class="panel-head">
+            <h2 id="markersHeading" data-text="markersTitle">Markers</h2>
+            <span id="markerCount" class="count-pill" dir="ltr">0</span>
+          </div>
+          <div class="marker-composer">
+            <input id="markerNoteInput" type="text" maxlength="80" placeholder="Optional note (e.g. Great quote)" aria-label="Marker note">
+            <button id="markerAddBtn" class="btn btn-compact" type="button" data-text="mark">Mark</button>
+          </div>
+          <ul id="markersList" class="item-list marker-list"></ul>
+          <p id="markerEmpty" class="empty-note" data-text="markerEmpty">Press Mark (M) while recording or playing to drop a timestamp.</p>
+        </section>
+
+        <section class="panel-card backup-card" aria-labelledby="backupHeading">
+          <h2 id="backupHeading" data-text="backupTitle">Session Notes &amp; Settings</h2>
+          <p class="backup-note" data-text="backupNote">JSON backs up markers, names and filter presets. Save audio as WAV.</p>
+          <div class="backup-actions">
+            <button id="exportJsonBtn" class="btn btn-compact" type="button" data-text="backupExport">Export JSON</button>
+            <button id="importJsonBtn" class="btn btn-compact" type="button" data-text="backupImport">Import JSON</button>
+            <input id="importJsonInput" type="file" accept=".json,application/json" hidden>
+          </div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="helpDialog" aria-labelledby="guide">
+    <form method="dialog" class="dialog-head">
+      <h2 id="guide" data-text="help">Help</h2>
+      <button id="close" class="icon-btn" aria-label="Close">×</button>
+    </form>
+
+    <div class="dialog-top-controls">
+      <div class="field-row">
+        <label for="language" data-text="language">Language</label>
+        <select id="language" aria-label="Language"></select>
+      </div>
+      <button id="shareBtn" class="btn btn-compact share-btn" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="18" cy="5" r="2.5"></circle>
+          <circle cx="6" cy="12" r="2.5"></circle>
+          <circle cx="18" cy="19" r="2.5"></circle>
+          <line x1="8.2" y1="10.7" x2="15.8" y2="6.3"></line>
+          <line x1="8.2" y1="13.3" x2="15.8" y2="17.7"></line>
+        </svg>
+        <span data-text="share">Share Pod Recorder</span>
+      </button>
+    </div>
+
+    <div class="prefs-section">
+      <h3 data-text="prefsTitle">Preferences &amp; Audio Engine</h3>
+      <div class="field-row">
+        <label for="prefHighpassFreq" data-text="prefHighpassFreq">High-pass cutoff</label>
+        <select id="prefHighpassFreq">
+          <option value="80">80 Hz</option>
+          <option value="120">120 Hz</option>
+        </select>
+      </div>
+      <div class="field-row">
+        <label for="prefChannels" data-text="prefChannels">WAV channels</label>
+        <select id="prefChannels">
+          <option value="1" data-text="prefMono">Mono (best for voice)</option>
+          <option value="2" data-text="prefStereo">Stereo (2× file size)</option>
+        </select>
+      </div>
+      <label class="toggle-row" for="prefBrowserNs">
+        <span data-text="prefBrowserNs">Browser noise suppression</span>
+        <input id="prefBrowserNs" type="checkbox">
+      </label>
+      <button id="prefResetBtn" class="btn btn-compact" type="button" data-text="prefReset">Reset defaults</button>
+    </div>
+
+    <div class="guide-copy">
+      <p data-rich="guideIntro"></p>
+      <p data-rich="guideMeter"></p>
+      <p data-rich="guideFilters"></p>
+      <p data-rich="guideMarkers"></p>
+      <p data-rich="guideShortcuts"></p>
+      <p data-rich="guideMobile"></p>
+    </div>
+
+    <p data-text="fixedVersion"></p>
+
+    <footer>
+      <p data-text="author"></p>
+      <div class="footer-links">
+        <a id="otherAppsLink" href="https://peterkuo.github.io/webApps/" target="_blank" rel="noopener noreferrer" data-text="viewOtherApps">More tools by TaiOne ↗</a>
+        <a id="feedback" href="https://peterkuo.github.io/webApps/feedback/?app=pod-recorder&amp;lang=en" target="_blank" rel="noopener noreferrer" data-text="feedback">Report issue / suggestion / wish</a>
+        <details dir="ltr" lang="en"><summary>© 2026 TaiOne · MIT License</summary><pre>MIT License
+
+Copyright (c) 2026 TaiOne
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre></details>
+      </div>
+    </footer>
+  </dialog>
+
+  <div id="toast" popover="manual" role="status" aria-live="polite">
+    <span id="toastText"></span>
+    <button id="toastUndo" class="toast-undo" type="button" hidden data-text="takeUndo">Undo</button>
+  </div>
+<script>
+const RELEASE = 'v001';
+</script>
+<script>
+'use strict';
+
+// Pure-JS, zero-dependency audio DSP & WAV encoder for Pod Recorder.
+// Works identically in browsers, file:// offline bundles, and Node.js tests.
+(function (root) {
+  const CLIP_THRESHOLD = 0.966; // ~ -0.3 dBFS
+  const MIN_DB = -60;
+  const MAX_DB = 0;
+
+  function clamp(v, min, max) {
+    return v < min ? min : (v > max ? max : v);
+  }
+
+  function linearToDb(linear) {
+    if (!Number.isFinite(linear) || linear <= 1e-5) return -Infinity;
+    return 20 * Math.log10(linear);
+  }
+
+  function dbToLinear(db) {
+    if (!Number.isFinite(db)) return 0;
+    return Math.pow(10, db / 20);
+  }
+
+  function formatDb(db) {
+    if (!Number.isFinite(db) || db <= MIN_DB) return '-∞ dB';
+    return (db >= -0.05 ? '0.0' : db.toFixed(1)) + ' dB';
+  }
+
+  function formatTimecode(seconds) {
+    const safe = Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
+    const mins = Math.floor(safe / 60);
+    const secs = Math.floor(safe % 60);
+    const tenths = Math.floor((safe * 10) % 10);
+    if (mins >= 60) {
+      const hrs = Math.floor(mins / 60);
+      const remMins = mins % 60;
+      return String(hrs) + ':' + String(remMins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+    }
+    return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0') + '.' + tenths;
+  }
+
+  function formatBytes(bytes) {
+    const safe = Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
+    if (safe < 1024) return safe + ' B';
+    if (safe < 1024 * 1024) return (safe / 1024).toFixed(1) + ' KB';
+    return (safe / (1024 * 1024)).toFixed(1) + ' MB';
+  }
+
+  function estimateWavBytes(sampleCount, channels = 1) {
+    const ch = channels === 2 ? 2 : 1;
+    return 44 + Math.max(0, Math.floor(sampleCount)) * ch * 2;
+  }
+
+  function computeMetrics(samples) {
+    let peak = 0;
+    let sumSq = 0;
+    let clips = 0;
+    const len = samples ? samples.length : 0;
+    for (let i = 0; i < len; i++) {
+      const v = samples[i];
+      if (!Number.isFinite(v)) continue;
+      const a = Math.abs(v);
+      if (a > peak) peak = a;
+      if (a >= CLIP_THRESHOLD) clips++;
+      sumSq += v * v;
+    }
+    const rms = len > 0 ? Math.sqrt(sumSq / len) : 0;
+    return {
+      peak,
+      rms,
+      peakDb: linearToDb(peak),
+      rmsDb: linearToDb(rms),
+      clips
+    };
+  }
+
+  // Biquad coefficient builders (Audio EQ Cookbook, RBJ)
+  function highpassCoeffs(sampleRate, cutoffHz, q = 0.70710678) {
+    const w0 = (2 * Math.PI * clamp(cutoffHz, 20, sampleRate * 0.4)) / sampleRate;
+    const cosw0 = Math.cos(w0);
+    const alpha = Math.sin(w0) / (2 * q);
+    const a0 = 1 + alpha;
+    return {
+      b0: ((1 + cosw0) / 2) / a0,
+      b1: (-(1 + cosw0)) / a0,
+      b2: ((1 + cosw0) / 2) / a0,
+      a1: (-2 * cosw0) / a0,
+      a2: (1 - alpha) / a0
+    };
+  }
+
+  function peakingCoeffs(sampleRate, freqHz, gainDb, q = 1.0) {
+    const A = Math.pow(10, gainDb / 40);
+    const w0 = (2 * Math.PI * clamp(freqHz, 40, sampleRate * 0.45)) / sampleRate;
+    const cosw0 = Math.cos(w0);
+    const alpha = Math.sin(w0) / (2 * q);
+    const a0 = 1 + alpha / A;
+    return {
+      b0: (1 + alpha * A) / a0,
+      b1: (-2 * cosw0) / a0,
+      b2: (1 - alpha * A) / a0,
+      a1: (-2 * cosw0) / a0,
+      a2: (1 - alpha / A) / a0
+    };
+  }
+
+  function runBiquad(input, c, output) {
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    const len = input.length;
+    for (let i = 0; i < len; i++) {
+      const x = Number.isFinite(input[i]) ? input[i] : 0;
+      const y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
+      x2 = x1; x1 = x;
+      y2 = y1; y1 = y;
+      output[i] = y;
+    }
+    return output;
+  }
+
+  function softLimitSample(x) {
+    // Smooth knee limiter keeping output cleanly below -0.5 dBFS (~0.944)
+    const ceiling = 0.944;
+    const knee = 0.65;
+    const ax = Math.abs(x);
+    if (ax <= knee) return x;
+    const sign = x < 0 ? -1 : 1;
+    const excess = (ax - knee) / (ceiling - knee);
+    return sign * (knee + (ceiling - knee) * Math.tanh(excess));
+  }
+
+  // Noise reduction: smooth RMS-envelope expander/gate (zero heavy ML models).
+  function applyAdaptiveDenoise(buffer, sampleRate, strength = 0.65) {
+    const len = buffer.length;
+    if (len < 64) return buffer;
+    // Estimate noise floor from quietest 20% of 20ms frames
+    const frameLen = Math.max(128, Math.floor(sampleRate * 0.02));
+    const frameRms = [];
+    for (let start = 0; start < len; start += frameLen) {
+      const end = Math.min(len, start + frameLen);
+      let sum = 0;
+      for (let i = start; i < end; i++) sum += buffer[i] * buffer[i];
+      frameRms.push(Math.sqrt(sum / (end - start)));
+    }
+    const sorted = frameRms.slice().sort((a, b) => a - b);
+    const floorIdx = Math.max(0, Math.min(sorted.length - 1, Math.floor(sorted.length * 0.18)));
+    const estimatedFloor = clamp(sorted[floorIdx] * 1.45, 0.0025, 0.04);
+    const threshold = estimatedFloor * (1.2 + strength * 0.9);
+    const maxAtten = clamp(1 - strength * 0.88, 0.12, 0.85);
+
+    const attackCoeff = Math.exp(-1 / (sampleRate * 0.008));  // 8ms fast open
+    const releaseCoeff = Math.exp(-1 / (sampleRate * 0.14));  // 140ms gentle tail
+    let env = 0;
+    let gain = 1;
+    for (let i = 0; i < len; i++) {
+      const absX = Math.abs(buffer[i]);
+      env = absX > env
+        ? attackCoeff * env + (1 - attackCoeff) * absX
+        : releaseCoeff * env + (1 - releaseCoeff) * absX;
+      let targetGain = 1;
+      if (env < threshold) {
+        const ratio = env / threshold;
+        targetGain = maxAtten + (1 - maxAtten) * (ratio * ratio);
+      }
+      const coeff = targetGain > gain ? attackCoeff : releaseCoeff;
+      gain = coeff * gain + (1 - coeff) * targetGain;
+      buffer[i] *= gain;
+    }
+    return buffer;
+  }
+
+  function applyPodcastChain(input, sampleRate, settings = {}) {
+    const out = new Float32Array(input.length);
+    const gainLin = dbToLinear(Number.isFinite(settings.gainDb) ? settings.gainDb : 0);
+    for (let i = 0; i < input.length; i++) {
+      const s = Number.isFinite(input[i]) ? input[i] : 0;
+      out[i] = s * gainLin;
+    }
+    if (settings.bypass) return out;
+
+    if (settings.highpass) {
+      const hz = settings.highpassHz === 120 ? 120 : 80;
+      const hp1 = highpassCoeffs(sampleRate, hz, 0.7071);
+      const hp2 = highpassCoeffs(sampleRate, hz, 0.7071);
+      runBiquad(out, hp1, out);
+      runBiquad(out, hp2, out);
+    }
+
+    if (settings.denoise) {
+      applyAdaptiveDenoise(out, sampleRate, 0.72);
+    }
+
+    if (settings.voiceEq) {
+      // Subtle podcast warmth: cut boxiness at 280Hz, add clarity at 3.2kHz
+      runBiquad(out, peakingCoeffs(sampleRate, 280, -1.6, 1.1), out);
+      runBiquad(out, peakingCoeffs(sampleRate, 3200, 1.8, 0.9), out);
+    }
+
+    if (settings.normalize) {
+      let peak = 0;
+      let sumSq = 0;
+      for (let i = 0; i < out.length; i++) {
+        const a = Math.abs(out[i]);
+        if (a > peak) peak = a;
+        sumSq += out[i] * out[i];
+      }
+      const rms = out.length ? Math.sqrt(sumSq / out.length) : 0;
+      if (rms > 0.002 && peak > 0.005) {
+        const targetRms = dbToLinear(-18);
+        const maxPeakGain = dbToLinear(-1.5) / peak;
+        const normGain = clamp(targetRms / rms, 0.25, Math.min(maxPeakGain, 6.0));
+        for (let i = 0; i < out.length; i++) out[i] *= normGain;
+      }
+    }
+
+    if (settings.limiter) {
+      for (let i = 0; i < out.length; i++) out[i] = softLimitSample(out[i]);
+    } else {
+      for (let i = 0; i < out.length; i++) out[i] = clamp(out[i], -1, 1);
+    }
+
+    return out;
+  }
+
+  function chunksToFloat32(chunks, totalSamples) {
+    const out = new Float32Array(totalSamples);
+    let offset = 0;
+    for (let i = 0; i < chunks.length; i++) {
+      const c = chunks[i];
+      for (let j = 0; j < c.length && offset < totalSamples; j++) {
+        out[offset++] = c[j] / 32768;
+      }
+    }
+    return out;
+  }
+
+  function float32ToInt16(floatArr) {
+    const out = new Int16Array(floatArr.length);
+    for (let i = 0; i < floatArr.length; i++) {
+      const s = clamp(Number.isFinite(floatArr[i]) ? floatArr[i] : 0, -1, 1);
+      out[i] = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    }
+    return out;
+  }
+
+  // Standard RIFF/WAVE 16-bit PCM encoder.
+  function encodeWav(floatSamples, sampleRate, channels = 1) {
+    const ch = channels === 2 ? 2 : 1;
+    const sr = Math.max(8000, Math.round(sampleRate || 48000));
+    const numFrames = floatSamples.length;
+    const dataSize = numFrames * ch * 2;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+
+    function writeAscii(offset, text) {
+      for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+    }
+
+    writeAscii(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeAscii(8, 'WAVE');
+    writeAscii(12, 'fmt ');
+    view.setUint32(16, 16, true);           // PCM chunk size
+    view.setUint16(20, 1, true);            // PCM format
+    view.setUint16(22, ch, true);           // channels
+    view.setUint32(24, sr, true);           // sample rate
+    view.setUint32(28, sr * ch * 2, true);  // byte rate
+    view.setUint16(32, ch * 2, true);       // block align
+    view.setUint16(34, 16, true);           // bits per sample
+    writeAscii(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    let offset = 44;
+    for (let i = 0; i < numFrames; i++) {
+      const s = clamp(Number.isFinite(floatSamples[i]) ? floatSamples[i] : 0, -1, 1);
+      const pcm = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+      for (let c = 0; c < ch; c++) {
+        view.setInt16(offset, pcm, true);
+        offset += 2;
+      }
+    }
+    return buffer;
+  }
+
+  function downsampleWaveform(samples, bins = 180) {
+    const out = new Float32Array(bins);
+    if (!samples || samples.length === 0) return out;
+    const step = samples.length / bins;
+    for (let i = 0; i < bins; i++) {
+      const start = Math.floor(i * step);
+      const end = Math.min(samples.length, Math.max(start + 1, Math.floor((i + 1) * step)));
+      let peak = 0;
+      for (let j = start; j < end; j++) {
+        const a = Math.abs(samples[j]);
+        if (a > peak) peak = a;
+      }
+      out[i] = clamp(peak, 0, 1);
+    }
+    return out;
+  }
+
+  // Deterministic pseudo-random helper so demo waveform looks clean and reproducible.
+  function mulberry32(seed) {
+    return function () {
+      let t = (seed += 0x6D2B79F5);
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Synthesize a 3.6-second studio podcast demo take:
+  // contains mild 55 Hz AC hum + faint room hiss + warm formant speech-like cadences
+  // so toggling High-Pass and Denoise produces an immediately audible A/B difference.
+  function synthesizeDemoTake(sampleRate = 48000) {
+    const duration = 3.6;
+    const total = Math.floor(sampleRate * duration);
+    const out = new Float32Array(total);
+    const rand = mulberry32(20261226);
+
+    const phrases = [
+      { start: 0.35, end: 1.05, f0: 142, fEnd: 158 },
+      { start: 1.28, end: 2.12, f0: 156, fEnd: 132 },
+      { start: 2.40, end: 3.18, f0: 148, fEnd: 122 }
+    ];
+
+    let phase = 0;
+    let lpNoise = 0;
+    for (let i = 0; i < total; i++) {
+      const t = i / sampleRate;
+      // Low-frequency AC rumble / mic handling hum (audibly removed by 80Hz high-pass)
+      const hum = 0.048 * Math.sin(2 * Math.PI * 52 * t) + 0.022 * Math.sin(2 * Math.PI * 38 * t);
+      // Light pink-ish room hiss (reduced by adaptive denoise in pauses)
+      const white = (rand() * 2 - 1);
+      lpNoise = 0.92 * lpNoise + 0.08 * white;
+      const hiss = 0.032 * lpNoise + 0.009 * white;
+
+      let voice = 0;
+      for (let p = 0; p < phrases.length; p++) {
+        const ph = phrases[p];
+        if (t >= ph.start && t <= ph.end) {
+          const u = (t - ph.start) / (ph.end - ph.start);
+          const f0 = ph.f0 + (ph.fEnd - ph.f0) * u + 3.2 * Math.sin(2 * Math.PI * 5.2 * u);
+          phase += (2 * Math.PI * f0) / sampleRate;
+          // Syllable modulation envelope
+          const envAttack = Math.min(1, u / 0.08);
+          const envRelease = Math.min(1, (1 - u) / 0.14);
+          const syllable = 0.62 + 0.38 * Math.sin(2 * Math.PI * 3.1 * u) * Math.sin(Math.PI * u);
+          const env = envAttack * envRelease * syllable;
+          // Warm glottal harmonics approximating human voice formants
+          const raw =
+            0.52 * Math.sin(phase) +
+            0.28 * Math.sin(2 * phase + 0.3) +
+            0.16 * Math.sin(3 * phase - 0.2) +
+            0.10 * Math.sin(4 * phase) +
+            0.055 * Math.sin(6 * phase) +
+            0.025 * Math.sin(9 * phase);
+          voice = env * 0.42 * raw;
+          break;
+        }
+      }
+      out[i] = clamp(hum + hiss + voice, -0.95, 0.95);
+    }
+    return { samples: out, sampleRate, duration };
+  }
+
+  const api = {
+    CLIP_THRESHOLD,
+    MIN_DB,
+    MAX_DB,
+    clamp,
+    linearToDb,
+    dbToLinear,
+    formatDb,
+    formatTimecode,
+    formatBytes,
+    estimateWavBytes,
+    computeMetrics,
+    applyPodcastChain,
+    chunksToFloat32,
+    float32ToInt16,
+    encodeWav,
+    downsampleWaveform,
+    synthesizeDemoTake
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  } else {
+    root.PodDsp = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+</script>
+<script>
+'use strict';
+
+const enApp = {
+  "appTitle": "Pod Recorder",
+  "statusIdle": "Ready",
+  "statusRecording": "Recording",
+  "statusPaused": "Paused",
+  "statusPlaying": "Playing",
+  "statusProcessing": "Exporting…",
+  "peakLabel": "Peak",
+  "rmsLabel": "RMS",
+  "clipsLabel": "Clips",
+  "clipWarn": "Clipping detected. Step back or lower input gain.",
+  "meterScaleNote": "Target speech around −18 to −6 dBFS",
+  "record": "Record",
+  "stop": "Stop",
+  "pause": "Pause",
+  "resume": "Resume",
+  "play": "Play",
+  "pausePlay": "Stop Play",
+  "mark": "Mark",
+  "exportWav": "Save WAV",
+  "exporting": "Preparing WAV…",
+  "fxTitle": "Clean-up Chain",
+  "fxHighpass": "High-pass 80 Hz",
+  "fxHighpassShort": "HPF 80Hz",
+  "fxDenoise": "Light Denoise",
+  "fxVoiceEq": "Voice EQ",
+  "fxLimiter": "Clip Guard",
+  "fxNormalize": "Normalize −18 dB",
+  "fxCompare": "Listen",
+  "fxProcessed": "Processed",
+  "fxRaw": "Original",
+  "fxGain": "Input Gain",
+  "takesTitle": "Takes",
+  "demoTakeName": "Demo Take · Podcast Intro",
+  "takeDefaultPrefix": "Take",
+  "takeRename": "Rename",
+  "takeDelete": "Delete",
+  "takeUndo": "Undo",
+  "takeDeleted": "Take removed.",
+  "takeEmpty": "No takes yet. Press Record to start.",
+  "takeDemoHint": "Try toggling High-pass and Denoise while playing this demo.",
+  "markersTitle": "Markers",
+  "markerAddPlaceholder": "Optional note (e.g. Great quote)",
+  "markerEmpty": "Press Mark (M) while recording or playing to drop a timestamp.",
+  "markerDefault": "Marker",
+  "markerDelete": "Remove",
+  "markerDeleted": "Marker removed.",
+  "backupTitle": "Session Notes & Settings",
+  "backupExport": "Export JSON",
+  "backupImport": "Import JSON",
+  "backupNote": "JSON backs up markers, names and filter presets. Save audio as WAV.",
+  "backupExported": "JSON backup downloaded.",
+  "backupImported": "JSON backup restored.",
+  "backupInvalid": "Invalid JSON backup file.",
+  "memWarn": "Over 20 min recorded. Stop and save WAV to keep mobile memory safe.",
+  "micDenied": "Microphone access denied. Allow mic permission in browser settings, or play the demo take.",
+  "micUnavailable": "No microphone found. You can still test filters and export the demo take as WAV.",
+  "micError": "Unable to start microphone. Reload or check your audio input device.",
+  "wavSaved": "WAV exported.",
+  "wavFailed": "WAV export failed.",
+  "renamePrompt": "Rename take:",
+  "share": "Share Pod Recorder",
+  "shareDone": "Link copied.",
+  "shareText": "Pure browser podcast recorder with peak meter, high-pass filter, denoise and one-click WAV export.",
+  "prefsTitle": "Preferences & Audio Engine",
+  "prefHighpassFreq": "High-pass cutoff",
+  "prefChannels": "WAV channels",
+  "prefMono": "Mono (best for voice)",
+  "prefStereo": "Stereo (2× file size)",
+  "prefBrowserNs": "Browser noise suppression",
+  "prefReset": "Reset defaults",
+  "prefResetDone": "Defaults restored.",
+  "nonDestructiveHint": "Raw audio is kept intact; filters apply cleanly on playback and WAV export.",
+  "guideIntro": "Record clean voice directly in your browser with **no cloud login, no time limit, and no watermark**. Audio stays on your device.",
+  "guideMeter": "**Watch the meter.** Keep speaking peaks between **−18 and −6 dBFS**. If **CLIP** lights up, step slightly back from the mic or lower **Input Gain**.",
+  "guideFilters": "**Non-destructive cleanup.** Raw audio stays untouched. Toggle **High-pass 80 Hz** to remove rumble, **Light Denoise** for room hiss, **Voice EQ** for clarity, and **Clip Guard** to soften peaks. Switch **Processed / Original** to compare.",
+  "guideMarkers": "**Markers & WAV export.** Press **Mark** (or key **M**) to drop timestamps while recording or playing. Click **Save WAV** to download lossless 16-bit PCM audio. Use **Export JSON** to back up markers and presets.",
+  "guideShortcuts": "**Keyboard shortcuts.** **Space** plays or pauses the current take, **R** starts or stops recording, **M** drops a marker, **Esc** closes this guide, and **Ctrl+S / ⌘S** saves the offline HTML copy.",
+  "guideMobile": "**Mobile memory tip.** Audio is captured as local 16-bit PCM chunks. On phones or tablets (especially iOS Safari), stop and **Save WAV** every **20 minutes** to prevent background tab reloads.",
+  "viewOtherApps": "More tools by TaiOne ↗",
+  "resetConfirm": "Clear"
+};
+
+const zhTWApp = {
+  "appTitle": "純淨播客錄音室",
+  "statusIdle": "待命",
+  "statusRecording": "錄音中",
+  "statusPaused": "已暫停",
+  "statusPlaying": "試聽中",
+  "statusProcessing": "匯出中…",
+  "peakLabel": "峰值",
+  "rmsLabel": "均方根",
+  "clipsLabel": "爆音",
+  "clipWarn": "偵測到爆音！請稍微遠離麥克風或調低輸入增益。",
+  "meterScaleNote": "說話建議維持在 −18 至 −6 dBFS 之間",
+  "record": "開始錄音",
+  "stop": "停止",
+  "pause": "暫停",
+  "resume": "繼續",
+  "play": "播放試聽",
+  "pausePlay": "停止試聽",
+  "mark": "標記重點",
+  "exportWav": "下載 WAV",
+  "exporting": "產生 WAV…",
+  "fxTitle": "音訊處理鏈",
+  "fxHighpass": "高通濾波 80 Hz",
+  "fxHighpassShort": "高通 80Hz",
+  "fxDenoise": "輕量降噪",
+  "fxVoiceEq": "人聲清晰 EQ",
+  "fxLimiter": "防爆音限制",
+  "fxNormalize": "響度校準 −18 dB",
+  "fxCompare": "監聽",
+  "fxProcessed": "已處理",
+  "fxRaw": "原始音",
+  "fxGain": "輸入增益",
+  "takesTitle": "錄音片段",
+  "demoTakeName": "範例試音 · 播客開場",
+  "takeDefaultPrefix": "錄音片段",
+  "takeRename": "改名",
+  "takeDelete": "刪除",
+  "takeUndo": "復原",
+  "takeDeleted": "已移除錄音片段。",
+  "takeEmpty": "尚無錄音片段，按下「開始錄音」即可錄製。",
+  "takeDemoHint": "播放此範例時，試著切換「高通濾波」與「輕量降噪」聽前後差異。",
+  "markersTitle": "時間標記",
+  "markerAddPlaceholder": "選填備註（例如：金句 / NG 重錄）",
+  "markerEmpty": "錄音或播放時按「標記重點」（鍵盤 M）即可打上時間戳記。",
+  "markerDefault": "重點標記",
+  "markerDelete": "移除",
+  "markerDeleted": "已移除標記。",
+  "backupTitle": "標記與設定備份",
+  "backupExport": "匯出 JSON",
+  "backupImport": "匯入 JSON",
+  "backupNote": "JSON 僅備份標記、片段名稱與濾波設定；音檔請按「下載 WAV」保存。",
+  "backupExported": "已下載 JSON 備份。",
+  "backupImported": "已還原 JSON 備份。",
+  "backupInvalid": "無法讀取這份 JSON 備份檔。",
+  "memWarn": "已錄音超過 20 分鐘，建議先停止並下載 WAV，避免手機分頁被系統回收。",
+  "micDenied": "無法取得麥克風權限。請在瀏覽器設定允許使用麥克風，或先試聽範例音檔。",
+  "micUnavailable": "偵測不到麥克風裝置。您仍可測試濾波效果並匯出範例 WAV。",
+  "micError": "無法啟動麥克風，請重新整理頁面或確認音訊輸入裝置。",
+  "wavSaved": "已匯出 WAV 檔。",
+  "wavFailed": "WAV 匯出失敗。",
+  "renamePrompt": "重新命名片段：",
+  "share": "分享純淨播客錄音室",
+  "shareDone": "已複製連結。",
+  "shareText": "免註冊、無時長限制的純瀏覽器播客錄音室：即時電平防爆音、高通濾波降噪、一鍵存 WAV。",
+  "prefsTitle": "偏好設定與錄音規格",
+  "prefHighpassFreq": "高通濾波頻率",
+  "prefChannels": "匯出 WAV 聲道",
+  "prefMono": "單聲道（人聲首選、檔案減半）",
+  "prefStereo": "雙聲道立體聲（檔案 2 倍）",
+  "prefBrowserNs": "啟用瀏覽器原生降噪",
+  "prefReset": "恢復預設設定",
+  "prefResetDone": "已恢復預設設定。",
+  "nonDestructiveHint": "原始錄音完整保留，濾波於播放與匯出 WAV 時非破壞性套用。",
+  "guideIntro": "在瀏覽器直接錄製乾淨人聲，**免註冊雲端、無時長限制、零浮水印**。所有音訊均留在本機。",
+  "guideMeter": "**留意電平表。** 說話峰值建議維持在 **−18 至 −6 dBFS**；若 **CLIP** 警示亮起，請稍退一步或調低**輸入增益**。",
+  "guideFilters": "**非破壞性音訊處理。** 原始音檔完整保留。開啟**高通濾波 80 Hz** 去除冷氣低頻與噴麥、**輕量降噪**壓低底噪、**人聲清晰 EQ** 提升辨識度、**防爆音限制**柔和壓峰。可隨時切換**已處理 / 原始音**試聽比較。",
+  "guideMarkers": "**時間標記與 WAV 匯出。** 錄音或試聽時按下**標記重點**（鍵盤 **M**）可快速留下剪輯位置。點擊**下載 WAV** 即可輸出無損 16-bit PCM 音檔，另有**匯出 JSON** 備份標記與偏好設定。",
+  "guideShortcuts": "**鍵盤快捷鍵。** **空白鍵**播放／暫停試聽，**R** 開始／停止錄音，**M** 新增標記，**Esc** 關閉說明，**Ctrl+S / ⌘S** 下載離線單檔。",
+  "guideMobile": "**手機記憶體提醒。** 本工具以本機 16-bit PCM 分段暫存；使用手機或平板（特別是 iOS Safari）時，建議每 **20 分鐘**停止並**下載 WAV** 保存，避免系統背景回收分頁。",
+  "viewOtherApps": "查看 TaiOne 的其他應用程式 ↗",
+  "resetConfirm": "清除"
+};
+
+const baseMessages = {
+  "en": {
+    "name": "English",
+    "pastTitle": "Version history",
+    "pastCurrent": "Current version",
+    "pastHint": "Open a fixed version in a new tab with separate settings, or download its HTML file. Your current app stays unchanged.",
+    "openPast": "Open",
+    "savePast": "Download",
+    "pastAll": "Show all versions",
+    "pastLoading": "Loading…",
+    "pastEmpty": "No earlier versions available.",
+    "pastUnavailable": "Connect to the internet and reopen version history to retry.",
+    "language": "Language",
+    "auto": "Automatic",
+    "help": "Help",
+    "close": "Close",
+    "installApple": "In Safari, tap Share → Add to Home Screen → Add.",
+    "installAndroid": "In Chrome, open the ⋮ menu and choose Install or Add to Home screen. Follow the prompts.",
+    "download": "Download offline HTML",
+    "browserUpdates": "Your browser checks for updates when you open this page.",
+    "updates": "To update this installed app, select “Check for updates and install”. The new version takes effect next time you open it.",
+    "downloadHelp": "Save the current version as an offline HTML file. This does not update the installed app. Download again for a newer version.",
+    "fixedVersion": "The HTML file never updates itself, even online. Download it again for a newer version.",
+    "author": "TaiOne sounds like Taiwan. If these little tools make your day a bit easier, I hope they’ll bring Taiwan a little closer to your heart.",
+    "feedback": "Report issue / suggestion / wish",
+    "clear": "Clear",
+    "checkUpdate": "Check for updates and install",
+    "checking": "Checking…",
+    "latest": "Already up to date.",
+    "updated": "Update saved. It will apply next time you open the app.",
+    "updateFailed": "Update failed. Try again when online."
+  },
+  "zh-TW": {
+    "name": "繁體中文",
+    "pastTitle": "歷史版本",
+    "pastCurrent": "目前版本",
+    "pastHint": "開啟舊版會另開分頁，版本固定、設定分開保存，不影響目前版本。也可下載單檔 HTML。",
+    "openPast": "開啟",
+    "savePast": "下載",
+    "pastAll": "顯示全部版本",
+    "pastLoading": "載入中…",
+    "pastEmpty": "目前沒有可用的舊版。",
+    "pastUnavailable": "無法載入。請確認網路連線後重新展開歷史版本。",
+    "language": "語言",
+    "auto": "自動偵測",
+    "help": "使用說明",
+    "close": "關閉",
+    "installApple": "在 Safari 點「分享」→「加入主畫面」→「加入」。",
+    "installAndroid": "在 Chrome 點「⋮」，選擇「安裝」或「加到主畫面」，再依畫面提示操作。",
+    "download": "下載離線版 HTML",
+    "browserUpdates": "連網開啟或重新載入時，瀏覽器會自動檢查並套用新版。",
+    "updates": "主畫面版只在你按「檢查更新並安裝」時更新，下次開啟時生效。",
+    "downloadHelp": "另存目前版本為離線 HTML。下載不會更新主畫面版。要用新版，請更新後再下載。",
+    "fixedVersion": "離線 HTML 即使連網也不會自動更新。想用新版時，請重新下載。",
+    "author": "TaiOne，諧音「臺灣」。希望你喜歡這些小工具，也因此多喜歡臺灣一點。",
+    "feedback": "回報問題／建議／敲碗",
+    "clear": "清除",
+    "checkUpdate": "檢查更新並安裝",
+    "checking": "檢查中…",
+    "latest": "已是最新版。",
+    "updated": "新版已下載，下次開啟時生效。",
+    "updateFailed": "更新失敗，請確認連線後再試。"
+  },
+  "zh-CN": {
+    "name": "简体中文",
+    "pastTitle": "历史版本",
+    "pastCurrent": "当前版本",
+    "pastHint": "旧版会在新标签页中打开，版本固定，设置单独保存，不影响当前版本。也可下载单个 HTML 文件。",
+    "openPast": "打开",
+    "savePast": "下载",
+    "pastAll": "显示全部版本",
+    "pastLoading": "正在加载…",
+    "pastEmpty": "暂无可用的旧版。",
+    "pastUnavailable": "加载失败。请联网后重新展开历史版本。",
+    "language": "语言",
+    "auto": "自动检测",
+    "help": "使用说明",
+    "close": "关闭",
+    "installApple": "在 Safari 中点“分享”→“添加到主屏幕”→“添加”。",
+    "installAndroid": "在 Chrome 中点按“⋮”，选择“安装”或“添加到主屏幕”，再按提示操作。",
+    "download": "下载离线版 HTML",
+    "browserUpdates": "浏览器每次打开时自动检查并更新。",
+    "updates": "主屏幕版仅在你点击“检查更新并安装”时更新，下次打开时生效。",
+    "downloadHelp": "将当前版本另存为离线 HTML。下载不会更新已安装的应用。更新后请重新下载。",
+    "fixedVersion": "离线 HTML 即使联网也不会自动更新。想用新版时，请重新下载。",
+    "author": "TaiOne，谐音“台湾”。希望你喜欢这些小工具，也因此多喜欢台湾一点。",
+    "feedback": "反馈问题／建议／许愿",
+    "clear": "清除",
+    "checkUpdate": "检查更新并安装",
+    "checking": "检查中…",
+    "latest": "已是最新版。",
+    "updated": "新版已下载，下次打开时生效。",
+    "updateFailed": "更新失败，请检查网络后重试。"
+  },
+  "ja": {
+    "name": "日本語",
+    "pastTitle": "バージョン履歴",
+    "pastCurrent": "現在のバージョン",
+    "pastHint": "旧版は別のタブで開きます。自動更新はなく、設定は別に保存されます。現在の版には影響しません。HTML ファイルもダウンロードできます。",
+    "openPast": "開く",
+    "savePast": "ダウンロード",
+    "pastAll": "すべてのバージョンを表示",
+    "pastLoading": "読み込み中…",
+    "pastEmpty": "利用できる旧版はありません。",
+    "pastUnavailable": "接続を確認して履歴を開き直してください。",
+    "language": "言語",
+    "auto": "自動",
+    "help": "使い方",
+    "close": "閉じる",
+    "installApple": "Safari で「共有」→「ホーム画面に追加」→「追加」。",
+    "installAndroid": "Chrome で「⋮」をタップし、「インストール」または「ホーム画面に追加」を選んで画面の指示に従います。",
+    "download": "オフライン版 HTML を保存",
+    "browserUpdates": "ブラウザでは開くたびに更新を確認します。",
+    "updates": "インストール版は「更新を確認してインストール」を押したときだけ更新され、次回起動時に反映されます。",
+    "downloadHelp": "現在の版をオフライン用 HTML として保存します。インストール版は更新されません。更新後に再度ダウンロードしてください。",
+    "fixedVersion": "HTML ファイルはオンラインでも自動更新されません。新版を使うには再度ダウンロードしてください。",
+    "author": "TaiOne は「台湾」と響きが似ています。この小さなツールを気に入って、台湾のことも少し好きになってくれたらうれしいです。",
+    "feedback": "不具合報告・ご提案・リクエスト",
+    "clear": "クリア",
+    "checkUpdate": "更新を確認してインストール",
+    "checking": "確認中…",
+    "latest": "最新のバージョンです。",
+    "updated": "次回起動時に新しいバージョンが適用されます。",
+    "updateFailed": "更新できませんでした。接続を確認して再試行してください。"
+  },
+  "ko": {
+    "name": "한국어",
+    "pastTitle": "버전 기록",
+    "pastCurrent": "현재 버전",
+    "pastHint": "이전 버전은 새 탭에서 열리며 자동으로 업데이트되지 않습니다. 설정은 별도로 저장되며 현재 버전에는 영향을 주지 않습니다. HTML 파일도 받을 수 있습니다。",
+    "openPast": "열기",
+    "savePast": "다운로드",
+    "pastAll": "모든 버전 표시",
+    "pastLoading": "불러오는 중…",
+    "pastEmpty": "사용 가능한 이전 버전이 없습니다.",
+    "pastUnavailable": "인터넷 연결을 확인하고 버전 기록을 다시 여세요.",
+    "language": "언어",
+    "auto": "자동",
+    "help": "도움말",
+    "close": "닫기",
+    "installApple": "Safari에서 공유 → 홈 화면에 추가 → 추가를 탭하세요.",
+    "installAndroid": "Chrome에서 ⋮ 메뉴를 열고 설치 또는 홈 화면에 추가를 선택한 다음 화면 안내를 따르세요.",
+    "download": "오프라인 HTML 다운로드",
+    "browserUpdates": "브라우저에서는 열 때마다 업데이트를 확인합니다.",
+    "updates": "설치된 앱은 ‘업데이트 확인 및 설치’를 누를 때만 업데이트됩니다. 다음 실행부터 적용됩니다.",
+    "downloadHelp": "현재 버전을 오프라인 HTML로 저장합니다. 설치된 앱은 업데이트되지 않습니다. 업데이트 후 다시 다운로드하세요.",
+    "fixedVersion": "HTML 파일은 인터넷에 연결해도 자동으로 업데이트되지 않습니다. 새 버전은 다시 다운로드하세요.",
+    "author": "TaiOne은 대만의 영어 이름인 Taiwan과 발음이 비슷해요. 이 작은 도구들이 마음에 드셨다면 대만도 조금 더 좋아해 주시면 좋겠어요.",
+    "feedback": "문제 신고 / 제안 / 새 앱 요청",
+    "clear": "초기화",
+    "checkUpdate": "업데이트 확인 및 설치",
+    "checking": "확인 중…",
+    "latest": "최신 버전입니다.",
+    "updated": "새 버전은 다음에 열 때 적용됩니다.",
+    "updateFailed": "업데이트에 실패했습니다. 연결을 확인하고 다시 시도하세요."
+  },
+  "es": {
+    "name": "Español",
+    "pastTitle": "Historial de versiones",
+    "pastCurrent": "Versión actual",
+    "pastHint": "Abre una versión fija en otra pestaña con ajustes independientes o descarga el archivo HTML. La versión actual no cambia.",
+    "openPast": "Abrir",
+    "savePast": "Descargar",
+    "pastAll": "Ver todas las versiones",
+    "pastLoading": "Cargando…",
+    "pastEmpty": "No hay versiones anteriores disponibles.",
+    "pastUnavailable": "Comprueba la conexión y vuelve a abrir el historial.",
+    "language": "Idioma",
+    "auto": "Automático",
+    "help": "Ayuda",
+    "close": "Cerrar",
+    "installApple": "En Safari, toca Compartir → Añadir a pantalla de inicio → Añadir.",
+    "installAndroid": "En Chrome, abre el menú ⋮, elige Instalar o Añadir a la pantalla de inicio y sigue las instrucciones.",
+    "download": "Descargar HTML sin conexión",
+    "browserUpdates": "El navegador busca actualizaciones al abrir la página.",
+    "updates": "Para actualizar la aplicación instalada, pulsa «Buscar e instalar actualizaciones». El cambio se aplicará al volver a abrirla.",
+    "downloadHelp": "Guarda la versión actual como HTML sin conexión. La descarga no actualiza la aplicación instalada. Vuelve a descargar el archivo tras actualizar.",
+    "fixedVersion": "El archivo HTML no se actualiza automáticamente, ni siquiera con conexión. Vuelve a descargarlo para obtener una versión nueva.",
+    "author": "TaiOne suena a Taiwán. Si te gustan estas pequeñas herramientas, espero que también le tomes un poco más de cariño a Taiwán.",
+    "feedback": "Reportar problema / sugerencia / idea",
+    "clear": "Borrar",
+    "checkUpdate": "Buscar e instalar actualizaciones",
+    "checking": "Buscando…",
+    "latest": "Ya tienes la última versión.",
+    "updated": "La actualización se aplicará la próxima vez que abras la aplicación.",
+    "updateFailed": "No se pudo actualizar. Comprueba la conexión y vuelve a intentarlo."
+  },
+  "pt": {
+    "name": "Português",
+    "pastTitle": "Histórico de versões",
+    "pastCurrent": "Versão atual",
+    "pastHint": "Abra uma versão fixa em outra aba com configurações separadas ou baixe o arquivo HTML. A versão atual não muda.",
+    "openPast": "Abrir",
+    "savePast": "Baixar",
+    "pastAll": "Ver todas as versões",
+    "pastLoading": "Carregando…",
+    "pastEmpty": "Não há versões anteriores disponíveis.",
+    "pastUnavailable": "Confira a conexão e abra o histórico novamente.",
+    "language": "Idioma",
+    "auto": "Automático",
+    "help": "Ajuda",
+    "close": "Fechar",
+    "installApple": "No Safari, toque em Compartilhar → Adicionar à Tela de Início → Adicionar.",
+    "installAndroid": "No Chrome, abra o menu ⋮, escolha Instalar ou Adicionar à tela inicial e siga as instruções.",
+    "download": "Baixar HTML para uso offline",
+    "browserUpdates": "O navegador procura atualizações ao abrir a página.",
+    "updates": "Para atualizar o aplicativo instalado, toque em “Verificar e instalar atualizações”. A nova versão será usada na próxima abertura.",
+    "downloadHelp": "Salva a versão atual como HTML offline. O download não atualiza o aplicativo instalado. Baixe o arquivo novamente após atualizar.",
+    "fixedVersion": "O arquivo HTML não se atualiza sozinho, mesmo com internet. Baixe-o novamente para obter uma versão mais recente.",
+    "author": "TaiOne soa como Taiwan. Se você gostar destas pequenas ferramentas, espero que goste um pouquinho mais de Taiwan também.",
+    "feedback": "Relatar problema / sugestão / ideia",
+    "clear": "Limpar",
+    "checkUpdate": "Verificar e instalar atualizações",
+    "checking": "Verificando…",
+    "latest": "Você já tem a versão mais recente.",
+    "updated": "A nova versão será aplicada na próxima vez que abrir o app.",
+    "updateFailed": "Falha ao atualizar. Confira a conexão e tente novamente."
+  },
+  "fr": {
+    "name": "Français",
+    "pastTitle": "Historique des versions",
+    "pastCurrent": "Version actuelle",
+    "pastHint": "Ouvrez une version fixe dans un nouvel onglet avec ses propres réglages ou téléchargez le fichier HTML. La version actuelle reste inchangée.",
+    "openPast": "Ouvrir",
+    "savePast": "Télécharger",
+    "pastAll": "Voir toutes les versions",
+    "pastLoading": "Chargement…",
+    "pastEmpty": "Aucune version antérieure disponible.",
+    "pastUnavailable": "Vérifiez votre connexion et rouvrez l’historique.",
+    "language": "Langue",
+    "auto": "Automatique",
+    "help": "Aide",
+    "close": "Fermer",
+    "installApple": "Dans Safari, touchez Partager → Sur l’écran d’accueil → Ajouter.",
+    "installAndroid": "Dans Chrome, ouvrez le menu ⋮, choisissez Installer ou Ajouter à l’écran d’accueil, puis suivez les instructions.",
+    "download": "Télécharger le fichier HTML hors ligne",
+    "browserUpdates": "Le navigateur recherche les mises à jour à chaque ouverture.",
+    "updates": "Pour mettre à jour l’application installée, choisissez « Rechercher et installer les mises à jour ». La mise à jour prendra effet à la prochaine ouverture.",
+    "downloadHelp": "Enregistre la version actuelle en HTML hors ligne sans mettre à jour l’application installée. Téléchargez à nouveau le fichier après la mise à jour.",
+    "fixedVersion": "Le fichier HTML ne se met jamais à jour automatiquement, même en ligne. Téléchargez-le à nouveau pour obtenir une version plus récente.",
+    "author": "TaiOne se prononce presque comme Taïwan. Si ces petits outils vous plaisent, j’espère qu’ils vous feront aimer Taïwan un peu plus.",
+    "feedback": "Signaler un bug / suggestion / idée",
+    "clear": "Effacer",
+    "checkUpdate": "Rechercher et installer les mises à jour",
+    "checking": "Vérification…",
+    "latest": "La version est à jour.",
+    "updated": "La mise à jour s’appliquera à la prochaine ouverture.",
+    "updateFailed": "Échec de la mise à jour. Vérifiez la connexion et réessayez."
+  },
+  "de": {
+    "name": "Deutsch",
+    "pastTitle": "Versionsverlauf",
+    "pastCurrent": "Aktuelle Version",
+    "pastHint": "Öffne eine feste Version mit eigenen Einstellungen in einem neuen Tab oder lade die HTML-Datei herunter. Die aktuelle Version bleibt unverändert.",
+    "openPast": "Öffnen",
+    "savePast": "Herunterladen",
+    "pastAll": "Alle Versionen anzeigen",
+    "pastLoading": "Wird geladen…",
+    "pastEmpty": "Keine älteren Versionen verfügbar.",
+    "pastUnavailable": "Prüfe die Internetverbindung und öffne den Versionsverlauf erneut.",
+    "language": "Sprache",
+    "auto": "Automatisch",
+    "help": "Hilfe",
+    "close": "Schließen",
+    "installApple": "In Safari auf Teilen → Zum Home-Bildschirm → Hinzufügen tippen.",
+    "installAndroid": "Öffne in Chrome das Menü ⋮, wähle „Installieren“ oder „Zum Startbildschirm hinzufügen“ und folge den Anweisungen.",
+    "download": "HTML für die Offline-Nutzung laden",
+    "browserUpdates": "Der Browser sucht bei jedem Öffnen nach Updates.",
+    "updates": "Zum Aktualisieren der installierten App „Updates suchen und installieren“ wählen. Die neue Version wird beim nächsten Öffnen aktiv.",
+    "downloadHelp": "Speichert die aktuelle Version als Offline-HTML. Die installierte App bleibt unverändert. Nach einem Update die Datei erneut herunterladen.",
+    "fixedVersion": "Die HTML-Datei wird auch mit Internetverbindung nicht automatisch aktualisiert. Lade sie für eine neuere Version erneut herunter.",
+    "author": "TaiOne klingt wie Taiwan. Wenn dir diese kleinen Helfer gefallen, hoffe ich, dass dir auch Taiwan ein wenig mehr ans Herz wächst.",
+    "feedback": "Problem melden / Vorschlag / Wunsch",
+    "clear": "Löschen",
+    "checkUpdate": "Updates suchen und installieren",
+    "checking": "Suche läuft…",
+    "latest": "Die Version ist aktuell.",
+    "updated": "Das Update wird beim nächsten Öffnen wirksam.",
+    "updateFailed": "Update fehlgeschlagen. Prüfe die Verbindung und versuche es erneut."
+  },
+  "it": {
+    "name": "Italiano",
+    "pastTitle": "Cronologia versioni",
+    "pastCurrent": "Versione attuale",
+    "pastHint": "Apri una versione fissa in una nuova scheda con impostazioni separate o scarica il file HTML. La versione attuale non cambia.",
+    "openPast": "Apri",
+    "savePast": "Scarica",
+    "pastAll": "Mostra tutte le versioni",
+    "pastLoading": "Caricamento…",
+    "pastEmpty": "Nessuna versione precedente disponibile.",
+    "pastUnavailable": "Controlla la connessione e riapri la cronologia.",
+    "language": "Lingua",
+    "auto": "Automatica",
+    "help": "Guida",
+    "close": "Chiudi",
+    "installApple": "In Safari tocca Condividi → Aggiungi alla schermata Home → Aggiungi.",
+    "installAndroid": "In Chrome, apri il menu ⋮, scegli Installa o Aggiungi a schermata Home e segui le istruzioni.",
+    "download": "Scarica HTML per l’uso offline",
+    "browserUpdates": "Il browser cerca aggiornamenti a ogni apertura.",
+    "updates": "Per aggiornare l’app installata, seleziona «Cerca e installa aggiornamenti». La nuova versione sarà attiva alla prossima apertura.",
+    "downloadHelp": "Salva la versione attuale come HTML offline senza aggiornare l’app installata. Scarica di nuovo il file dopo l’aggiornamento.",
+    "fixedVersion": "Il file HTML non si aggiorna da solo, nemmeno online. Scaricalo di nuovo per ottenere una versione più recente.",
+    "author": "TaiOne suona come Taiwan. Se questi piccoli strumenti ti piacciono, spero che ti facciano amare un po’ di più anche Taiwan.",
+    "feedback": "Segnala problema / suggerimento / idea",
+    "clear": "Azzera",
+    "checkUpdate": "Cerca e installa aggiornamenti",
+    "checking": "Verifica in corso…",
+    "latest": "Hai già la versione più recente.",
+    "updated": "L’aggiornamento sarà applicato alla prossima apertura.",
+    "updateFailed": "Aggiornamento non riuscito. Verifica la connessione e riprova."
+  },
+  "ru": {
+    "name": "Русский",
+    "pastTitle": "История версий",
+    "pastCurrent": "Текущая версия",
+    "pastHint": "Откройте версию без автообновлений в новой вкладке с отдельными настройками или скачайте HTML-файл. Текущая версия не изменится.",
+    "openPast": "Открыть",
+    "savePast": "Скачать",
+    "pastAll": "Все версии",
+    "pastLoading": "Загрузка…",
+    "pastEmpty": "Нет доступных предыдущих версий.",
+    "pastUnavailable": "Проверьте подключение и снова откройте историю версий.",
+    "language": "Язык",
+    "auto": "Автоматически",
+    "help": "Справка",
+    "close": "Закрыть",
+    "installApple": "В Safari нажмите «Поделиться» → «На экран Домой» → «Добавить».",
+    "installAndroid": "В Chrome откройте меню ⋮, выберите «Установить» или «Добавить на главный экран» и следуйте инструкциям.",
+    "download": "Скачать HTML для работы офлайн",
+    "browserUpdates": "При каждом открытии браузер проверяет обновления.",
+    "updates": "Чтобы обновить установленное приложение, нажмите «Проверить и установить обновления». Новая версия откроется при следующем запуске.",
+    "downloadHelp": "Сохраните текущую версию в автономный HTML-файл. Скачивание не обновляет установленное приложение. После обновления скачайте файл снова.",
+    "fixedVersion": "HTML-файл не обновляется автоматически даже при подключении к интернету. Чтобы получить новую версию, скачайте файл ещё раз.",
+    "author": "TaiOne созвучно слову «Тайвань». Надеюсь, если вам понравятся эти маленькие инструменты, Тайвань тоже станет вам чуточку ближе.",
+    "feedback": "Сообщить о проблеме / идея / пожелание",
+    "clear": "Сброс",
+    "checkUpdate": "Проверить и установить обновления",
+    "checking": "Проверка…",
+    "latest": "У вас последняя версия.",
+    "updated": "Новая версия будет доступна при следующем запуске.",
+    "updateFailed": "Не удалось обновить. Проверьте подключение и повторите попытку."
+  },
+  "tr": {
+    "name": "Türkçe",
+    "pastTitle": "Sürüm geçmişi",
+    "pastCurrent": "Geçerli sürüm",
+    "pastHint": "Ayarları ayrı tutulan sabit bir sürümü yeni sekmede açın veya HTML dosyasını indirin. Geçerli sürüm değişmez.",
+    "openPast": "Aç",
+    "savePast": "İndir",
+    "pastAll": "Tüm sürümleri göster",
+    "pastLoading": "Yükleniyor…",
+    "pastEmpty": "Önceki sürüm yok.",
+    "pastUnavailable": "Bağlantıyı kontrol edip sürüm geçmişini yeniden açın.",
+    "language": "Dil",
+    "auto": "Otomatik",
+    "help": "Yardım",
+    "close": "Kapat",
+    "installApple": "Safari’de Paylaş → Ana Ekrana Ekle → Ekle seçeneklerine dokunun.",
+    "installAndroid": "Chrome’da ⋮ menüsünü açın, Yükle veya Ana ekrana ekle seçeneğine dokunun ve talimatları izleyin.",
+    "download": "Çevrimdışı HTML dosyasını indir",
+    "browserUpdates": "Tarayıcı her açılışta güncellemeleri denetler.",
+    "updates": "Yüklü uygulamayı güncellemek için “Güncellemeleri denetle ve yükle” seçeneğine dokunun. Yeni sürüm bir sonraki açılışta etkinleşir.",
+    "downloadHelp": "Geçerli sürümü çevrimdışı HTML olarak kaydeder. Yüklü uygulama güncellenmez. Güncellemeden sonra dosyayı yeniden indirin.",
+    "fixedVersion": "HTML dosyası internete bağlıyken bile otomatik olarak güncellenmez. Yeni sürüm için dosyayı yeniden indirin.",
+    "author": "TaiOne, Tayvan gibi okunuyor. Umarım bu küçük araçları beğenir ve Tayvan’ı da biraz daha seversiniz.",
+    "feedback": "Sorun bildir / öneri / yeni uygulama isteği",
+    "clear": "Sıfırla",
+    "checkUpdate": "Güncellemeleri denetle ve yükle",
+    "checking": "Kontrol ediliyor…",
+    "latest": "Sürüm güncel.",
+    "updated": "Güncelleme bir sonraki açılışta uygulanacak.",
+    "updateFailed": "Güncelleme başarısız. Bağlantıyı kontrol edip tekrar deneyin."
+  },
+  "ar": {
+    "name": "العربية",
+    "pastTitle": "سجل الإصدارات",
+    "pastCurrent": "الإصدار الحالي",
+    "pastHint": "افتح إصدارًا ثابتًا بإعدادات مستقلة في علامة تبويب جديدة أو نزّل ملف HTML. لن يتغير الإصدار الحالي.",
+    "openPast": "فتح",
+    "savePast": "تنزيل",
+    "pastAll": "عرض كل الإصدارات",
+    "pastLoading": "جارٍ التحميل…",
+    "pastEmpty": "لا توجد إصدارات سابقة متاحة.",
+    "pastUnavailable": "تحقق من الاتصال بالإنترنت وافتح سجل الإصدارات مجددًا.",
+    "language": "اللغة",
+    "auto": "تلقائي",
+    "help": "المساعدة",
+    "close": "إغلاق",
+    "installApple": "في Safari اختر مشاركة ← إضافة إلى الشاشة الرئيسية ← إضافة.",
+    "installAndroid": "في Chrome، افتح قائمة ⋮ واختر «تثبيت» أو «إضافة إلى الشاشة الرئيسية»، ثم اتبع التعليمات.",
+    "download": "تنزيل ملف HTML للعمل دون اتصال",
+    "browserUpdates": "يتحقق المتصفح من التحديثات عند كل فتح.",
+    "updates": "لتحديث التطبيق المثبّت، اختر «التحقق من التحديثات وتثبيتها». يسري التحديث عند فتح التطبيق مجددًا.",
+    "downloadHelp": "احفظ الإصدار الحالي كملف HTML للاستخدام دون اتصال. لا يؤدي التنزيل إلى تحديث التطبيق المثبّت. نزّل الملف مجددًا بعد التحديث.",
+    "fixedVersion": "لا يتحدّث ملف HTML تلقائيًا حتى عند الاتصال بالإنترنت. نزّله مرة أخرى للحصول على إصدار أحدث.",
+    "author": "يُشبه نطق TaiOne اسم تايوان. إذا أعجبتك هذه الأدوات الصغيرة، فأتمنى أن تحبّ تايوان أكثر قليلًا أيضًا.",
+    "feedback": "الإبلاغ عن مشكلة / اقتراح / أمنية",
+    "clear": "مسح",
+    "checkUpdate": "التحقق من التحديثات وتثبيتها",
+    "checking": "جارٍ التحقّق…",
+    "latest": "لديك أحدث إصدار.",
+    "updated": "سيُطبَّق التحديث عند فتح التطبيق في المرة القادمة.",
+    "updateFailed": "تعذّر التحديث. تحقّق من الاتصال وحاول مجددًا."
+  },
+  "hi": {
+    "name": "हिन्दी",
+    "pastTitle": "संस्करण इतिहास",
+    "pastCurrent": "मौजूदा संस्करण",
+    "pastHint": "अलग सेटिंग वाला पुराना संस्करण नए टैब में खोलें या HTML फ़ाइल डाउनलोड करें। यह अपने आप अपडेट नहीं होगा और मौजूदा संस्करण नहीं बदलेगा।",
+    "openPast": "खोलें",
+    "savePast": "डाउनलोड करें",
+    "pastAll": "सभी संस्करण दिखाएँ",
+    "pastLoading": "लोड हो रहा है…",
+    "pastEmpty": "कोई पुराना संस्करण उपलब्ध नहीं है।",
+    "pastUnavailable": "इंटरनेट कनेक्शन जाँचें और इतिहास फिर से खोलें।",
+    "language": "भाषा",
+    "auto": "स्वचालित",
+    "help": "सहायता",
+    "close": "बंद करें",
+    "installApple": "Safari में शेयर करें → होम स्क्रीन पर जोड़ें → जोड़ें पर टैप करें।",
+    "installAndroid": "Chrome में ⋮ मेन्यू खोलें, इंस्टॉल करें या होम स्क्रीन पर जोड़ें चुनें और निर्देशों का पालन करें।",
+    "download": "ऑफ़लाइन इस्तेमाल के लिए HTML डाउनलोड करें",
+    "browserUpdates": "ब्राउज़र हर बार खोलने पर अपडेट जाँचता है।",
+    "updates": "इंस्टॉल किए गए ऐप को अपडेट करने के लिए “अपडेट देखें और इंस्टॉल करें” चुनें। अगली बार खोलने पर नया संस्करण चलेगा।",
+    "downloadHelp": "मौजूदा संस्करण को ऑफ़लाइन HTML फ़ाइल में सहेजें। डाउनलोड से इंस्टॉल किया गया ऐप अपडेट नहीं होगा। अपडेट के बाद फ़ाइल फिर डाउनलोड करें।",
+    "fixedVersion": "इंटरनेट से जुड़े होने पर भी HTML फ़ाइल अपने आप अपडेट नहीं होती। नए संस्करण के लिए इसे दोबारा डाउनलोड करें।",
+    "author": "TaiOne सुनने में ताइवान जैसा लगता है। उम्मीद है कि अगर आपको ये छोटे-छोटे टूल पसंद आएँ, तो ताइवान भी थोड़ा और प्यारा लगेगा।",
+    "feedback": "समस्या रिपोर्ट / सुझाव / नए ऐप का अनुरोध",
+    "clear": "रीसेट",
+    "checkUpdate": "अपडेट देखें और इंस्टॉल करें",
+    "checking": "जाँच जारी है…",
+    "latest": "आपके पास नवीनतम संस्करण है।",
+    "updated": "अगली बार ऐप खोलने पर नया संस्करण लागू होगा।",
+    "updateFailed": "अपडेट नहीं हुआ। कनेक्शन जाँचकर फिर प्रयास करें।"
+  },
+  "bn": {
+    "name": "বাংলা",
+    "pastTitle": "সংস্করণের ইতিহাস",
+    "pastCurrent": "বর্তমান সংস্করণ",
+    "pastHint": "আলাদা সেটিংসসহ পুরোনো সংস্করণ নতুন ট্যাবে খুলুন বা HTML ফাইল ডাউনলোড করুন। এটি নিজে থেকে আপডেট হবে না এবং বর্তমান সংস্করণ বদলাবে না।",
+    "openPast": "খুলুন",
+    "savePast": "ডাউনলোড",
+    "pastAll": "সব সংস্করণ দেখুন",
+    "pastLoading": "লোড হচ্ছে…",
+    "pastEmpty": "কোনো পুরোনো সংস্করণ নেই।",
+    "pastUnavailable": "ইন্টারনেট সংযোগ দেখে আবার ইতিহাস খুলুন।",
+    "language": "ভাষা",
+    "auto": "স্বয়ংক্রিয়",
+    "help": "সহায়তা",
+    "close": "বন্ধ করুন",
+    "installApple": "Safari-তে শেয়ার → হোম স্ক্রিনে যোগ করুন → যোগ করুন চাপুন।",
+    "installAndroid": "Chrome-এ ⋮ মেনু খুলুন, ইনস্টল করুন বা হোম স্ক্রিনে যোগ করুন বেছে নিন এবং নির্দেশনা অনুসরণ করুন।",
+    "download": "অফলাইনে ব্যবহারের জন্য HTML ডাউনলোড করুন",
+    "browserUpdates": "ব্রাউজার প্রতিবার খোলার সময় আপডেট খোঁজে।",
+    "updates": "ইনস্টল করা অ্যাপ আপডেট করতে “আপডেট খুঁজুন ও ইনস্টল করুন” বেছে নিন। পরের বার খুললে নতুন সংস্করণ চালু হবে।",
+    "downloadHelp": "বর্তমান সংস্করণ অফলাইন HTML ফাইল হিসেবে রাখুন। ডাউনলোড করলে ইনস্টল করা অ্যাপ আপডেট হয় না। আপডেটের পর আবার ডাউনলোড করুন।",
+    "fixedVersion": "ইন্টারনেট সংযোগ থাকলেও HTML ফাইল নিজে থেকে আপডেট হয় না। নতুন সংস্করণের জন্য আবার ডাউনলোড করুন।",
+    "author": "TaiOne নামটি শুনতে তাইওয়ানের মতো। আশা করি এই ছোট ছোট টুলগুলো আপনার ভালো লাগলে তাইওয়ানকেও আরেকটু বেশি ভালো লাগবে।",
+    "feedback": "সমস্যা জানান / পরামর্শ / নতুন অ্যাপের অনুরোধ",
+    "clear": "মুছুন",
+    "checkUpdate": "আপডেট খুঁজুন ও ইনস্টল করুন",
+    "checking": "যাচাই চলছে…",
+    "latest": "আপনার কাছে সর্বশেষ সংস্করণ আছে।",
+    "updated": "পরের বার অ্যাপ খুললে নতুন সংস্করণ চালু হবে।",
+    "updateFailed": "আপডেট হয়নি। সংযোগ দেখে আবার চেষ্টা করুন।"
+  },
+  "id": {
+    "name": "Bahasa Indonesia",
+    "pastTitle": "Riwayat versi",
+    "pastCurrent": "Versi saat ini",
+    "pastHint": "Buka versi tetap di tab baru dengan pengaturan terpisah atau unduh file HTML. Versi saat ini tidak berubah.",
+    "openPast": "Buka",
+    "savePast": "Unduh",
+    "pastAll": "Tampilkan semua versi",
+    "pastLoading": "Memuat…",
+    "pastEmpty": "Belum ada versi sebelumnya.",
+    "pastUnavailable": "Periksa koneksi internet dan buka kembali riwayat versi.",
+    "language": "Bahasa",
+    "auto": "Otomatis",
+    "help": "Bantuan",
+    "close": "Tutup",
+    "installApple": "Di Safari, ketuk Bagikan → Tambah ke Layar Utama → Tambah.",
+    "installAndroid": "Di Chrome, buka menu ⋮, pilih Instal atau Tambahkan ke layar utama, lalu ikuti petunjuknya.",
+    "download": "Unduh HTML untuk penggunaan offline",
+    "browserUpdates": "Browser memeriksa pembaruan setiap kali dibuka.",
+    "updates": "Untuk memperbarui aplikasi terinstal, pilih “Periksa dan instal pembaruan”. Versi baru berlaku saat aplikasi dibuka kembali.",
+    "downloadHelp": "Simpan versi saat ini sebagai HTML luring. Unduhan tidak memperbarui aplikasi terinstal. Unduh kembali setelah memperbarui aplikasi.",
+    "fixedVersion": "File HTML tidak diperbarui otomatis meskipun terhubung ke internet. Unduh lagi untuk mendapatkan versi yang lebih baru.",
+    "author": "TaiOne terdengar seperti Taiwan. Jika Anda menyukai alat-alat kecil ini, semoga Anda juga makin menyukai Taiwan.",
+    "feedback": "Laporkan masalah / saran / ide aplikasi",
+    "clear": "Hapus",
+    "checkUpdate": "Periksa dan instal pembaruan",
+    "checking": "Memeriksa…",
+    "latest": "Versi sudah terbaru.",
+    "updated": "Pembaruan akan diterapkan saat aplikasi dibuka kembali.",
+    "updateFailed": "Pembaruan gagal. Periksa koneksi dan coba lagi."
+  },
+  "vi": {
+    "name": "Tiếng Việt",
+    "pastTitle": "Lịch sử phiên bản",
+    "pastCurrent": "Phiên bản hiện tại",
+    "pastHint": "Mở phiên bản cố định trong thẻ mới với cài đặt riêng hoặc tải tệp HTML. Phiên bản hiện tại không thay đổi.",
+    "openPast": "Mở",
+    "savePast": "Tải xuống",
+    "pastAll": "Hiện tất cả phiên bản",
+    "pastLoading": "Đang tải…",
+    "pastEmpty": "Chưa có phiên bản cũ.",
+    "pastUnavailable": "Kiểm tra kết nối rồi mở lại lịch sử phiên bản.",
+    "language": "Ngôn ngữ",
+    "auto": "Tự động",
+    "help": "Hướng dẫn",
+    "close": "Đóng",
+    "installApple": "Trong Safari, chạm Chia sẻ → Thêm vào MH chính → Thêm.",
+    "installAndroid": "Trong Chrome, mở trình đơn ⋮, chọn Cài đặt hoặc Thêm vào màn hình chính rồi làm theo hướng dẫn.",
+    "download": "Tải tệp HTML dùng ngoại tuyến",
+    "browserUpdates": "Trình duyệt kiểm tra cập nhật mỗi khi mở.",
+    "updates": "Để cập nhật ứng dụng đã cài, chọn “Kiểm tra và cài đặt bản cập nhật”. Phiên bản mới có hiệu lực vào lần mở tiếp theo.",
+    "downloadHelp": "Lưu phiên bản hiện tại dưới dạng HTML ngoại tuyến. Việc tải xuống không cập nhật ứng dụng đã cài. Hãy tải lại tệp sau khi cập nhật.",
+    "fixedVersion": "Tệp HTML không tự cập nhật ngay cả khi có mạng. Hãy tải lại để dùng phiên bản mới hơn.",
+    "author": "TaiOne nghe gần giống Taiwan, tên tiếng Anh của Đài Loan. Nếu bạn thích những công cụ nhỏ này, hy vọng bạn cũng sẽ yêu Đài Loan thêm một chút.",
+    "feedback": "Báo lỗi / góp ý / đề xuất ứng dụng",
+    "clear": "Xóa",
+    "checkUpdate": "Kiểm tra và cài đặt bản cập nhật",
+    "checking": "Đang kiểm tra…",
+    "latest": "Bạn đang dùng phiên bản mới nhất.",
+    "updated": "Bản cập nhật sẽ có hiệu lực khi mở ứng dụng lần tới.",
+    "updateFailed": "Không thể cập nhật. Hãy kiểm tra kết nối và thử lại."
+  },
+  "th": {
+    "name": "ไทย",
+    "pastTitle": "ประวัติเวอร์ชัน",
+    "pastCurrent": "เวอร์ชันปัจจุบัน",
+    "pastHint": "เปิดเวอร์ชันเก่าที่ไม่อัปเดตอัตโนมัติในแท็บใหม่โดยแยกการตั้งค่า หรือดาวน์โหลดไฟล์ HTML เวอร์ชันปัจจุบันจะไม่เปลี่ยนแปลง",
+    "openPast": "เปิด",
+    "savePast": "ดาวน์โหลด",
+    "pastAll": "แสดงทุกเวอร์ชัน",
+    "pastLoading": "กำลังโหลด…",
+    "pastEmpty": "ไม่มีเวอร์ชันเก่าให้ใช้",
+    "pastUnavailable": "ตรวจสอบการเชื่อมต่อแล้วเปิดประวัติเวอร์ชันอีกครั้ง",
+    "language": "ภาษา",
+    "auto": "อัตโนมัติ",
+    "help": "วิธีใช้",
+    "close": "ปิด",
+    "installApple": "ใน Safari แตะแชร์ → เพิ่มไปยังหน้าจอโฮม → เพิ่ม",
+    "installAndroid": "ใน Chrome ให้เปิดเมนู ⋮ เลือกติดตั้งหรือเพิ่มลงในหน้าจอหลัก แล้วทำตามคำแนะนำ",
+    "download": "ดาวน์โหลด HTML สำหรับใช้ออฟไลน์",
+    "browserUpdates": "เบราว์เซอร์จะตรวจสอบการอัปเดตทุกครั้งที่เปิด",
+    "updates": "หากต้องการอัปเดตแอปที่ติดตั้ง ให้เลือก “ตรวจสอบและติดตั้งการอัปเดต” เวอร์ชันใหม่จะมีผลเมื่อเปิดครั้งถัดไป",
+    "downloadHelp": "บันทึกเวอร์ชันปัจจุบันเป็นไฟล์ HTML ออฟไลน์ การดาวน์โหลดจะไม่อัปเดตแอปที่ติดตั้ง โปรดดาวน์โหลดไฟล์อีกครั้งหลังอัปเดต",
+    "fixedVersion": "ไฟล์ HTML จะไม่อัปเดตอัตโนมัติแม้จะเชื่อมต่ออินเทอร์เน็ต หากต้องการเวอร์ชันใหม่ ให้ดาวน์โหลดอีกครั้ง",
+    "author": "TaiOne ออกเสียงคล้ายกับคำว่าไต้หวัน ถ้าคุณชอบเครื่องมือเล็ก ๆ เหล่านี้ ก็หวังว่าคุณจะชอบไต้หวันมากขึ้นอีกนิดด้วย",
+    "feedback": "แจ้งปัญหา / ข้อเสนอแนะ / ขอแอปใหม่",
+    "clear": "ล้าง",
+    "checkUpdate": "ตรวจสอบและติดตั้งการอัปเดต",
+    "checking": "กำลังตรวจสอบ…",
+    "latest": "คุณใช้เวอร์ชันล่าสุดแล้ว",
+    "updated": "เวอร์ชันใหม่จะมีผลเมื่อเปิดแอปครั้งถัดไป",
+    "updateFailed": "อัปเดตไม่สำเร็จ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง"
+  }
+};
+
+// Beta v001: full bilingual en + zh-TW studio strings; other 16 locales keep full
+// native system/update/license/feedback text and gracefully fall back to English for
+// studio-specific labels (to be localized before removing Beta).
+const messages = {};
+for (const [code, base] of Object.entries(baseMessages)) {
+  const overlay = code === 'zh-TW' ? zhTWApp : enApp;
+  messages[code] = Object.assign({}, base, overlay);
+}
+
+function matchLanguage(tag) {
+  if (!tag) return;
+  const [base, ...parts] = tag.toLowerCase().replaceAll('_', '-').split('-');
+  if (base === 'zh') {
+    if (parts.includes('hant')) return 'zh-TW';
+    if (parts.includes('hans')) return 'zh-CN';
+    return parts.some(part => ['tw', 'hk', 'mo'].includes(part)) ? 'zh-TW' : 'zh-CN';
+  }
+  if (Object.hasOwn(messages, base)) return base;
+}
+
+function detectLanguage(preferences, language) {
+  const primary = preferences?.[0] || language;
+  return matchLanguage(primary) || 'en';
+}
+
+if (typeof module !== 'undefined') module.exports = { messages, matchLanguage, detectLanguage };
+</script>
+<script>
+'use strict';
+
+// Pod Recorder — pure front-end podcast studio.
+// Raw audio stays in local memory as 16-bit PCM chunks (no server upload, no heavy ML).
+// Metadata, markers and preferences persist safely in browser storage with schemaVersion.
+
+const STORAGE_KEY = 'pod-recorder.state.v1';
+const LANG_KEY = 'pod-recorder.language';
+const SCHEMA_VERSION = 1;
+const SOFT_LIMIT_SECONDS = 20 * 60; // 20 min iOS Safari memory safety hint
+
+const el = id => document.getElementById(id);
+const dsp = globalThis.PodDsp;
+
+const DEFAULT_SETTINGS = {
+  highpass: true,
+  highpassHz: 80,
+  denoise: true,
+  voiceEq: true,
+  limiter: true,
+  normalize: false,
+  gainDb: 0,
+  listenMode: 'processed', // 'processed' | 'raw'
+  channels: 1,
+  browserNs: false
+};
+
+// Runtime state
+let langChoice = matchLanguage(new URLSearchParams(location.search).get('lang'));
+try { langChoice ||= matchLanguage(localStorage.getItem(LANG_KEY)); } catch {}
+
+let settings = Object.assign({}, DEFAULT_SETTINGS);
+let takes = []; // { id, name, sampleRate, samples (Float32Array), duration, clips, createdAt, isDemo, markers: [{id, time, note}] }
+let activeTakeId = null;
+
+// Recording state
+let isRecording = false;
+let isPaused = false;
+let recChunks = [];
+let recSampleCount = 0;
+let recSampleRate = 48000;
+let recClips = 0;
+let recLiveMarkers = [];
+let recLiveWave = [];
+let recContext = null;
+let recStream = null;
+let recSource = null;
+let recProcessor = null;
+let recMuteGain = null;
+let memWarned = false;
+
+// Live meter state
+let livePeak = 0;
+let liveRms = 0;
+let peakHold = 0;
+let peakHoldUntil = 0;
+let clipFlashUntil = 0;
+let liveMeterRaf = 0;
+
+// Playback state
+let isPlaying = false;
+let playContext = null;
+let playSource = null;
+let playStartCtxTime = 0;
+let playOffset = 0;
+let playRaf = 0;
+let processedCache = new Map(); // takeId -> { key, samples }
+
+// Undo / Toast state
+let toastTimer = 0;
+let undoHandler = null;
+let takeCounter = 1;
+
+// DOM references
+const languageSelect = el('language');
+const helpDialog = el('helpDialog');
+const meterCanvas = el('meterCanvas');
+const meterCtx = meterCanvas.getContext('2d');
+const waveCanvas = el('waveCanvas');
+const waveCtx = waveCanvas.getContext('2d');
+
+function currentLang() {
+  return langChoice || detectLanguage(navigator.languages, navigator.language);
+}
+
+function t(key) {
+  const dict = messages[currentLang()] || messages.en;
+  return dict[key] ?? messages.en[key] ?? key;
+}
+
+function safeLoadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || parsed.schemaVersion !== SCHEMA_VERSION) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function safeSaveState() {
+  try {
+    const demoTake = takes.find(x => x.isDemo);
+    const payload = {
+      schemaVersion: SCHEMA_VERSION,
+      settings,
+      takeCounter,
+      demoMeta: demoTake ? {
+        name: demoTake.name,
+        markers: demoTake.markers
+      } : null,
+      savedHistory: takes.filter(x => !x.isDemo).slice(0, 10).map(x => ({
+        name: x.name,
+        duration: Number(x.duration.toFixed(1)),
+        clips: x.clips,
+        markerCount: x.markers.length,
+        createdAt: x.createdAt
+      }))
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
+
+function renderRichText(node, text) {
+  node.replaceChildren();
+  const parts = String(text || '').split(/(\*\*[^*]+\*\*)/g);
+  for (const part of parts) {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      const strong = document.createElement('strong');
+      strong.textContent = part.slice(2, -2);
+      node.appendChild(strong);
+    } else if (part) {
+      node.appendChild(document.createTextNode(part));
+    }
+  }
+}
+
+function showToast(message, durationMs = 2000, onUndo = null) {
+  const toast = el('toast');
+  const toastText = el('toastText');
+  const toastUndo = el('toastUndo');
+  if (!toast || !toastText) return;
+  clearTimeout(toastTimer);
+  toastText.textContent = String(message ?? '');
+  undoHandler = typeof onUndo === 'function' ? onUndo : null;
+  toastUndo.hidden = !undoHandler;
+  toastUndo.textContent = t('takeUndo');
+  if (typeof toast.showPopover === 'function') {
+    try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+    try { toast.showPopover(); } catch {}
+  }
+  toast.classList.add('show');
+  toastTimer = setTimeout(() => {
+    hideToast();
+  }, onUndo ? Math.max(durationMs, 4200) : durationMs);
+}
+
+function hideToast() {
+  const toast = el('toast');
+  if (!toast) return;
+  undoHandler = null;
+  toast.classList.remove('show');
+  if (typeof toast.hidePopover === 'function') {
+    try { if (toast.matches(':popover-open')) toast.hidePopover(); } catch {}
+  }
+}
+
+el('toastUndo').onclick = () => {
+  const fn = undoHandler;
+  hideToast();
+  if (fn) fn();
+};
+
+function showNotice(message) {
+  const banner = el('noticeBanner');
+  if (!message) {
+    banner.hidden = true;
+    banner.textContent = '';
+  } else {
+    banner.textContent = message;
+    banner.hidden = false;
+  }
+}
+
+// Language & translation
+languageSelect.add(new Option('', 'auto'));
+for (const [code, dict] of Object.entries(messages)) {
+  languageSelect.add(new Option(dict.name, code));
+}
+
+function translate() {
+  const code = currentLang();
+  const dict = messages[code] || messages.en;
+  document.documentElement.lang = code;
+  document.documentElement.dir = code === 'ar' ? 'rtl' : 'ltr';
+  document.title = dict.appTitle || 'Pod Recorder';
+  el('version').textContent = RELEASE + ' · Beta by TaiOne';
+
+  languageSelect.options[0].textContent = dict.auto;
+  languageSelect.value = langChoice || 'auto';
+
+  el('help').setAttribute('aria-label', dict.help);
+  el('close').setAttribute('aria-label', dict.close);
+  languageSelect.setAttribute('aria-label', dict.language);
+  el('markerNoteInput').placeholder = dict.markerAddPlaceholder;
+
+  for (const node of document.querySelectorAll('[data-text]')) {
+    const key = node.dataset.text;
+    if (dict[key] !== undefined) node.textContent = dict[key];
+  }
+  for (const node of document.querySelectorAll('[data-rich]')) {
+    const key = node.dataset.rich;
+    if (dict[key] !== undefined) renderRichText(node, dict[key]);
+  }
+
+  // Update dynamic labels
+  el('fxHighpassBtn').textContent = code === 'zh-TW'
+    ? '高通濾波 ' + settings.highpassHz + ' Hz'
+    : 'High-pass ' + settings.highpassHz + ' Hz';
+  el('recordBtnLabel').textContent = isRecording ? dict.stop : dict.record;
+  el('pauseBtnLabel').textContent = isPaused ? dict.resume : dict.pause;
+  el('playBtnLabel').textContent = isPlaying ? dict.pausePlay : dict.play;
+
+  const fb = el('feedback');
+  if (fb) {
+    const params = new URLSearchParams({ app: 'pod-recorder', v: RELEASE, lang: code });
+    fb.setAttribute('href', 'https://peterkuo.github.io/webApps/feedback/?' + params.toString());
+  }
+
+  updateStatusBadge();
+  renderTakes();
+  renderMarkers();
+  updateActiveReadout();
+}
+
+languageSelect.onchange = () => {
+  langChoice = matchLanguage(languageSelect.value);
+  try {
+    if (langChoice) localStorage.setItem(LANG_KEY, langChoice);
+    else localStorage.removeItem(LANG_KEY);
+  } catch {}
+  if (location.protocol !== 'file:') {
+    const url = new URL(location.href);
+    url.searchParams.delete('lang');
+    history.replaceState(null, '', url);
+  }
+  translate();
+};
+
+window.addEventListener('languagechange', () => {
+  if (!langChoice) translate();
+});
+
+// Active take helpers
+function getActiveTake() {
+  return takes.find(item => item.id === activeTakeId) || takes[0] || null;
+}
+
+function fxCacheKey(take) {
+  return [
+    take.id,
+    take.samples.length,
+    settings.highpass ? settings.highpassHz : 0,
+    settings.denoise ? 1 : 0,
+    settings.voiceEq ? 1 : 0,
+    settings.limiter ? 1 : 0,
+    settings.normalize ? 1 : 0,
+    settings.gainDb
+  ].join('|');
+}
+
+function getProcessedSamples(take, forceRaw = false) {
+  if (!take) return new Float32Array(0);
+  if (forceRaw || settings.listenMode === 'raw') {
+    const gainLin = dsp.dbToLinear(settings.gainDb);
+    if (Math.abs(gainLin - 1) < 0.001) return take.samples;
+    const rawScaled = new Float32Array(take.samples.length);
+    for (let i = 0; i < take.samples.length; i++) {
+      rawScaled[i] = dsp.clamp(take.samples[i] * gainLin, -1, 1);
+    }
+    return rawScaled;
+  }
+  const key = fxCacheKey(take);
+  const cached = processedCache.get(take.id);
+  if (cached && cached.key === key) return cached.samples;
+  const processed = dsp.applyPodcastChain(take.samples, take.sampleRate, {
+    highpass: settings.highpass,
+    highpassHz: settings.highpassHz,
+    denoise: settings.denoise,
+    voiceEq: settings.voiceEq,
+    limiter: settings.limiter,
+    normalize: settings.normalize,
+    gainDb: settings.gainDb
+  });
+  processedCache.set(take.id, { key, samples: processed });
+  return processed;
+}
+
+function updateStatusBadge() {
+  const badge = el('stateBadge');
+  if (isRecording && isPaused) {
+    badge.dataset.state = 'paused';
+    badge.textContent = t('statusPaused');
+  } else if (isRecording) {
+    badge.dataset.state = 'recording';
+    badge.textContent = t('statusRecording');
+  } else if (isPlaying) {
+    badge.dataset.state = 'playing';
+    badge.textContent = t('statusPlaying');
+  } else {
+    badge.dataset.state = 'idle';
+    badge.textContent = t('statusIdle');
+  }
+}
+
+function updateFxUI() {
+  el('fxHighpassBtn').setAttribute('aria-pressed', String(settings.highpass));
+  el('fxHighpassBtn').textContent = currentLang() === 'zh-TW'
+    ? '高通濾波 ' + settings.highpassHz + ' Hz'
+    : 'High-pass ' + settings.highpassHz + ' Hz';
+  el('fxDenoiseBtn').setAttribute('aria-pressed', String(settings.denoise));
+  el('fxVoiceEqBtn').setAttribute('aria-pressed', String(settings.voiceEq));
+  el('fxLimiterBtn').setAttribute('aria-pressed', String(settings.limiter));
+  el('fxNormalizeBtn').setAttribute('aria-pressed', String(settings.normalize));
+  el('listenProcessedBtn').setAttribute('aria-pressed', String(settings.listenMode === 'processed'));
+  el('listenRawBtn').setAttribute('aria-pressed', String(settings.listenMode === 'raw'));
+  el('gainSlider').value = String(settings.gainDb);
+  el('gainValue').textContent = (settings.gainDb > 0 ? '+' : '') + Number(settings.gainDb).toFixed(1) + ' dB';
+  el('prefHighpassFreq').value = String(settings.highpassHz);
+  el('prefChannels').value = String(settings.channels);
+  el('prefBrowserNs').checked = Boolean(settings.browserNs);
+}
+
+function updateActiveReadout() {
+  const take = getActiveTake();
+  if (isRecording) {
+    const secs = recSampleCount / recSampleRate;
+    el('timecode').textContent = dsp.formatTimecode(secs);
+    el('takeDuration').textContent = dsp.formatTimecode(secs);
+    el('playPos').textContent = dsp.formatTimecode(secs);
+    el('takeSpec').textContent = (recSampleRate / 1000).toFixed(1).replace(/\.0$/, '') + ' kHz · ' + (settings.channels === 2 ? '2ch' : '1ch') + ' · 16-bit WAV';
+    el('activeTakeName').textContent = t('statusRecording');
+    el('wavSizeHint').textContent = dsp.formatBytes(dsp.estimateWavBytes(recSampleCount, settings.channels));
+    el('clipCount').textContent = String(recClips);
+    el('clipCount').parentElement.classList.toggle('has-clips', recClips > 0);
+    return;
+  }
+
+  if (!take) {
+    el('timecode').textContent = '00:00.0';
+    el('takeDuration').textContent = '00:00.0';
+    el('playPos').textContent = '00:00.0';
+    el('activeTakeName').textContent = '—';
+    el('wavSizeHint').textContent = '';
+    el('peakDb').textContent = '−∞ dB';
+    el('rmsDb').textContent = '−∞ dB';
+    el('clipCount').textContent = '0';
+    el('exportWavBtn').disabled = true;
+    el('playBtn').disabled = true;
+    drawWaveform();
+    drawMeter(0, 0, false);
+    return;
+  }
+
+  el('exportWavBtn').disabled = false;
+  el('playBtn').disabled = false;
+  el('timecode').textContent = dsp.formatTimecode(isPlaying ? currentPlayTime() : take.duration);
+  el('takeDuration').textContent = dsp.formatTimecode(take.duration);
+  el('playPos').textContent = dsp.formatTimecode(playOffset);
+  el('takeSpec').textContent = (take.sampleRate / 1000).toFixed(1).replace(/\.0$/, '') + ' kHz · ' + (settings.channels === 2 ? '2ch' : '1ch') + ' · 16-bit WAV';
+  el('activeTakeName').textContent = take.name;
+  el('wavSizeHint').textContent = dsp.formatBytes(dsp.estimateWavBytes(take.samples.length, settings.channels));
+
+  const processed = getProcessedSamples(take);
+  const metrics = dsp.computeMetrics(processed);
+  if (!isPlaying) {
+    el('peakDb').textContent = dsp.formatDb(metrics.peakDb);
+    el('rmsDb').textContent = dsp.formatDb(metrics.rmsDb);
+    el('clipCount').textContent = String(metrics.clips);
+    el('clipCount').parentElement.classList.toggle('has-clips', metrics.clips > 0);
+    el('meterAlert').hidden = metrics.clips === 0;
+    if (metrics.clips > 0) el('meterAlert').textContent = t('clipWarn');
+    drawMeter(metrics.peak, metrics.rms, metrics.clips > 0);
+  }
+  drawWaveform();
+}
+
+// Canvas: Peak + RMS + Peak Hold meter
+function resizeCanvasToDpr(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return { w: canvas.width, h: canvas.height };
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(rect.width * dpr);
+  const h = Math.round(rect.height * dpr);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+  return { w, h, dpr };
+}
+
+function dbToNorm(db) {
+  return dsp.clamp((db - dsp.MIN_DB) / (dsp.MAX_DB - dsp.MIN_DB), 0, 1);
+}
+
+function drawMeter(peakLin, rmsLin, clipped) {
+  const { w, h, dpr = 1 } = resizeCanvasToDpr(meterCanvas);
+  const ctx = meterCtx;
+  ctx.clearRect(0, 0, w, h);
+
+  // Background track
+  ctx.fillStyle = '#ddd9ce';
+  ctx.fillRect(0, 0, w, h);
+
+  const trackY = Math.round(h * 0.2);
+  const trackH = Math.round(h * 0.42);
+  const peakDb = dsp.linearToDb(peakLin);
+  const rmsDb = dsp.linearToDb(rmsLin);
+  const peakNorm = dbToNorm(peakDb);
+  const rmsNorm = dbToNorm(rmsDb);
+  const now = performance.now();
+
+  if (peakNorm >= peakHold) {
+    peakHold = peakNorm;
+    peakHoldUntil = now + 1800;
+  } else if (now > peakHoldUntil) {
+    peakHold = Math.max(peakNorm, peakHold - 0.015);
+  }
+
+  // Green / amber / red zones
+  const safeEnd = w * dbToNorm(-12);
+  const warnEnd = w * dbToNorm(-3);
+
+  function fillBar(y, height, norm, alpha) {
+    const px = Math.round(w * norm);
+    if (px <= 0) return;
+    ctx.globalAlpha = alpha;
+    const gW = Math.min(px, safeEnd);
+    if (gW > 0) { ctx.fillStyle = '#2c5e4b'; ctx.fillRect(0, y, gW, height); }
+    if (px > safeEnd) {
+      ctx.fillStyle = '#c48312';
+      ctx.fillRect(safeEnd, y, Math.min(px, warnEnd) - safeEnd, height);
+    }
+    if (px > warnEnd) {
+      ctx.fillStyle = '#b83a2d';
+      ctx.fillRect(warnEnd, y, px - warnEnd, height);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Subtle peak bar behind solid RMS bar
+  fillBar(trackY, trackH, peakNorm, 0.35);
+  fillBar(trackY + Math.round(trackH * 0.12), Math.round(trackH * 0.76), rmsNorm, 1);
+
+  // Peak hold needle
+  if (peakHold > 0.01) {
+    const hx = Math.round(w * peakHold);
+    ctx.fillStyle = peakHold >= dbToNorm(-1) ? '#b83a2d' : '#1f2421';
+    ctx.fillRect(Math.max(0, hx - Math.round(2 * dpr)), trackY - Math.round(2 * dpr), Math.max(2, Math.round(2 * dpr)), trackH + Math.round(4 * dpr));
+  }
+
+  // Tick marks
+  const ticks = [-48, -36, -24, -18, -12, -6, -3, 0];
+  ctx.fillStyle = '#555c57';
+  ctx.font = Math.round(9.5 * dpr) + 'px system-ui, sans-serif';
+  ctx.textBaseline = 'bottom';
+  for (const db of ticks) {
+    const x = Math.round(w * dbToNorm(db));
+    ctx.fillRect(Math.min(x, w - 1), trackY + trackH + Math.round(2 * dpr), Math.max(1, Math.round(dpr)), Math.round(4 * dpr));
+    if (db === -48 || db === -24 || db === -12 || db === -6 || db === 0) {
+      ctx.textAlign = db === 0 ? 'right' : (db === -48 ? 'left' : 'center');
+      ctx.fillText(String(db), db === 0 ? w - 2 : (db === -48 ? 2 : x), h - 1);
+    }
+  }
+
+  // Clip lamp
+  const clipActive = clipped || now < clipFlashUntil;
+  el('clipLamp').classList.toggle('active', clipActive);
+}
+
+// Canvas: Interactive waveform + markers + playhead
+function drawWaveform() {
+  const { w, h, dpr = 1 } = resizeCanvasToDpr(waveCanvas);
+  const ctx = waveCtx;
+  ctx.clearRect(0, 0, w, h);
+
+  // Subtle center line
+  const midY = h / 2;
+  ctx.fillStyle = '#d3cfc3';
+  ctx.fillRect(0, Math.round(midY), w, Math.max(1, Math.round(dpr)));
+
+  if (isRecording) {
+    const bars = Math.max(40, Math.floor(w / (5 * dpr)));
+    const slice = recLiveWave.slice(-bars);
+    const step = w / bars;
+    ctx.fillStyle = '#b83a2d';
+    for (let i = 0; i < slice.length; i++) {
+      const amp = Math.max(0.03, slice[i]);
+      const barH = amp * h * 0.84;
+      const x = Math.round((bars - slice.length + i) * step);
+      ctx.fillRect(x, midY - barH / 2, Math.max(2, Math.round(step * 0.62)), barH);
+    }
+    return;
+  }
+
+  const take = getActiveTake();
+  if (!take) return;
+
+  const samples = getProcessedSamples(take);
+  const barCount = Math.max(60, Math.floor(w / (4.5 * dpr)));
+  const bins = dsp.downsampleWaveform(samples, barCount);
+  const barW = w / barCount;
+  const progress = take.duration > 0 ? dsp.clamp(playOffset / take.duration, 0, 1) : 0;
+  const playX = progress * w;
+
+  for (let i = 0; i < barCount; i++) {
+    const amp = Math.max(0.025, bins[i]);
+    const barH = amp * h * 0.82;
+    const x = i * barW;
+    ctx.fillStyle = x <= playX ? '#2c5e4b' : '#969a94';
+    ctx.fillRect(x + barW * 0.14, midY - barH / 2, Math.max(1.5, barW * 0.66), barH);
+  }
+
+  // Markers
+  for (const m of take.markers) {
+    const mx = Math.round(dsp.clamp(m.time / Math.max(0.001, take.duration), 0, 1) * w);
+    ctx.fillStyle = '#b83a2d';
+    ctx.fillRect(mx - Math.round(dpr), 0, Math.max(2, Math.round(1.5 * dpr)), h);
+    ctx.beginPath();
+    ctx.moveTo(mx, 0);
+    ctx.lineTo(mx + Math.round(9 * dpr), 0);
+    ctx.lineTo(mx, Math.round(11 * dpr));
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Playhead
+  ctx.fillStyle = '#1f2421';
+  ctx.fillRect(Math.round(playX) - Math.round(dpr), 0, Math.max(2, Math.round(2 * dpr)), h);
+  waveCanvas.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
+}
+
+function seekFromPointer(clientX) {
+  if (isRecording) return;
+  const take = getActiveTake();
+  if (!take || take.duration <= 0) return;
+  const rect = waveCanvas.getBoundingClientRect();
+  const ratio = dsp.clamp((clientX - rect.left) / Math.max(1, rect.width), 0, 1);
+  playOffset = ratio * take.duration;
+  el('playPos').textContent = dsp.formatTimecode(playOffset);
+  el('timecode').textContent = dsp.formatTimecode(playOffset);
+  drawWaveform();
+  if (isPlaying) {
+    startPlayback(playOffset);
+  }
+}
+
+let draggingWave = false;
+waveCanvas.addEventListener('pointerdown', e => {
+  if (isRecording) return;
+  draggingWave = true;
+  try { waveCanvas.setPointerCapture(e.pointerId); } catch {}
+  seekFromPointer(e.clientX);
+});
+waveCanvas.addEventListener('pointermove', e => {
+  if (!draggingWave) return;
+  seekFromPointer(e.clientX);
+});
+waveCanvas.addEventListener('pointerup', () => { draggingWave = false; });
+waveCanvas.addEventListener('pointercancel', () => { draggingWave = false; });
+waveCanvas.addEventListener('keydown', e => {
+  const take = getActiveTake();
+  if (!take || isRecording) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    const delta = e.key === 'ArrowRight' ? 0.5 : -0.5;
+    playOffset = dsp.clamp(playOffset + delta, 0, take.duration);
+    updateActiveReadout();
+    if (isPlaying) startPlayback(playOffset);
+  }
+});
+
+// Takes & Markers rendering
+function renderTakes() {
+  const list = el('takesList');
+  list.replaceChildren();
+  el('takeCount').textContent = String(takes.length);
+  const active = getActiveTake();
+  el('demoHint').hidden = !(active && active.isDemo);
+
+  if (takes.length === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'empty-note';
+    empty.textContent = t('takeEmpty');
+    list.appendChild(empty);
+    return;
+  }
+
+  for (const take of takes) {
+    const li = document.createElement('li');
+    li.className = 'take-item' + (take.id === activeTakeId ? ' active' : '');
+
+    const mainBtn = document.createElement('button');
+    mainBtn.type = 'button';
+    mainBtn.className = 'item-main';
+    mainBtn.onclick = () => selectTake(take.id);
+
+    const title = document.createElement('span');
+    title.className = 'item-title';
+    title.textContent = take.name;
+
+    const meta = document.createElement('span');
+    meta.className = 'item-meta';
+    const clipInfo = take.clips > 0 ? ' · ' + take.clips + ' clip' : '';
+    meta.textContent = dsp.formatTimecode(take.duration) + ' · ' + (take.sampleRate / 1000).toFixed(0) + ' kHz' + clipInfo;
+
+    mainBtn.append(title, meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'item-actions';
+
+    const renameBtn = document.createElement('button');
+    renameBtn.type = 'button';
+    renameBtn.className = 'mini-btn';
+    renameBtn.textContent = t('takeRename');
+    renameBtn.setAttribute('aria-label', t('takeRename') + ' ' + take.name);
+    renameBtn.onclick = () => renameTake(take.id);
+
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'mini-btn danger';
+    deleteBtn.textContent = t('takeDelete');
+    deleteBtn.setAttribute('aria-label', t('takeDelete') + ' ' + take.name);
+    deleteBtn.onclick = () => deleteTake(take.id);
+
+    actions.append(renameBtn, deleteBtn);
+    li.append(mainBtn, actions);
+    list.appendChild(li);
+  }
+}
+
+function renderMarkers() {
+  const list = el('markersList');
+  list.replaceChildren();
+  const markers = isRecording ? recLiveMarkers : (getActiveTake()?.markers || []);
+  el('markerCount').textContent = String(markers.length);
+  el('markerEmpty').hidden = markers.length > 0;
+
+  const sorted = markers.slice().sort((a, b) => a.time - b.time);
+  for (const m of sorted) {
+    const li = document.createElement('li');
+    li.className = 'marker-item';
+
+    const jumpBtn = document.createElement('button');
+    jumpBtn.type = 'button';
+    jumpBtn.className = 'item-main';
+    jumpBtn.onclick = () => {
+      if (isRecording) return;
+      const take = getActiveTake();
+      if (!take) return;
+      playOffset = dsp.clamp(m.time, 0, take.duration);
+      updateActiveReadout();
+      if (isPlaying) startPlayback(playOffset);
+    };
+
+    const title = document.createElement('span');
+    title.className = 'item-title';
+    title.textContent = m.note || t('markerDefault');
+
+    const meta = document.createElement('span');
+    meta.className = 'item-meta';
+    meta.textContent = dsp.formatTimecode(m.time);
+
+    jumpBtn.append(title, meta);
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'mini-btn danger';
+    delBtn.textContent = t('markerDelete');
+    delBtn.setAttribute('aria-label', t('markerDelete') + ' ' + dsp.formatTimecode(m.time));
+    delBtn.onclick = () => removeMarker(m.id);
+
+    li.append(jumpBtn, delBtn);
+    list.appendChild(li);
+  }
+}
+
+function selectTake(id) {
+  if (isRecording) return;
+  stopPlayback();
+  activeTakeId = id;
+  playOffset = 0;
+  renderTakes();
+  renderMarkers();
+  updateActiveReadout();
+}
+
+function renameTake(id) {
+  const take = takes.find(item => item.id === id);
+  if (!take) return;
+  const next = window.prompt(t('renamePrompt'), take.name);
+  if (next === null) return;
+  const trimmed = next.trim().slice(0, 64);
+  if (!trimmed) return;
+  take.name = trimmed;
+  safeSaveState();
+  renderTakes();
+  updateActiveReadout();
+}
+
+function deleteTake(id) {
+  const idx = takes.findIndex(item => item.id === id);
+  if (idx === -1) return;
+  if (activeTakeId === id) stopPlayback();
+  const [removed] = takes.splice(idx, 1);
+  const prevActive = activeTakeId;
+  if (activeTakeId === id) activeTakeId = takes[0]?.id || null;
+  playOffset = 0;
+  processedCache.delete(id);
+  renderTakes();
+  renderMarkers();
+  updateActiveReadout();
+  safeSaveState();
+  showToast(t('takeDeleted'), 4500, () => {
+    takes.splice(Math.min(idx, takes.length), 0, removed);
+    activeTakeId = prevActive || removed.id;
+    renderTakes();
+    renderMarkers();
+    updateActiveReadout();
+    safeSaveState();
+  });
+}
+
+function addMarker(customNote) {
+  const noteInput = el('markerNoteInput');
+  const note = String(customNote !== undefined ? customNote : noteInput.value).trim().slice(0, 80);
+  const marker = {
+    id: 'm-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+    time: isRecording ? (recSampleCount / recSampleRate) : (isPlaying ? currentPlayTime() : playOffset),
+    note: note || (t('markerDefault') + ' ' + ((isRecording ? recLiveMarkers.length : (getActiveTake()?.markers.length || 0)) + 1))
+  };
+  if (isRecording) {
+    recLiveMarkers.push(marker);
+  } else {
+    const take = getActiveTake();
+    if (!take) return;
+    take.markers.push(marker);
+    safeSaveState();
+  }
+  noteInput.value = '';
+  renderMarkers();
+  drawWaveform();
+  showToast(dsp.formatTimecode(marker.time) + ' · ' + marker.note, 1600);
+}
+
+function removeMarker(markerId) {
+  const list = isRecording ? recLiveMarkers : getActiveTake()?.markers;
+  if (!list) return;
+  const idx = list.findIndex(m => m.id === markerId);
+  if (idx === -1) return;
+  const [removed] = list.splice(idx, 1);
+  renderMarkers();
+  drawWaveform();
+  safeSaveState();
+  showToast(t('markerDeleted'), 4200, () => {
+    list.splice(Math.min(idx, list.length), 0, removed);
+    renderMarkers();
+    drawWaveform();
+    safeSaveState();
+  });
+}
+
+// Playback engine
+function currentPlayTime() {
+  if (!isPlaying || !playContext) return playOffset;
+  const take = getActiveTake();
+  if (!take) return 0;
+  return dsp.clamp(playContext.currentTime - playStartCtxTime, 0, take.duration);
+}
+
+function stopPlayback() {
+  cancelAnimationFrame(playRaf);
+  if (playSource) {
+    try { playSource.onended = null; playSource.stop(); } catch {}
+    try { playSource.disconnect(); } catch {}
+    playSource = null;
+  }
+  isPlaying = false;
+  el('playBtnLabel').textContent = t('play');
+  updateStatusBadge();
+}
+
+function startPlayback(offsetSec = 0) {
+  const take = getActiveTake();
+  if (!take || isRecording) return;
+  stopPlayback();
+  showNotice('');
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!playContext || playContext.state === 'closed') {
+      playContext = new AudioCtx();
+    }
+    if (playContext.state === 'suspended') {
+      playContext.resume().catch(() => {});
+    }
+    const processed = getProcessedSamples(take);
+    const buffer = playContext.createBuffer(1, processed.length, take.sampleRate);
+    buffer.getChannelData(0).set(processed);
+
+    const sourceNode = playContext.createBufferSource();
+    sourceNode.buffer = buffer;
+    sourceNode.connect(playContext.destination);
+
+    const safeOffset = offsetSec >= take.duration - 0.05 ? 0 : Math.max(0, offsetSec);
+    playOffset = safeOffset;
+    playStartCtxTime = playContext.currentTime - safeOffset;
+    playSource = sourceNode;
+    isPlaying = true;
+    el('playBtnLabel').textContent = t('pausePlay');
+    updateStatusBadge();
+
+    sourceNode.onended = () => {
+      if (playSource !== sourceNode) return;
+      isPlaying = false;
+      playOffset = 0;
+      playSource = null;
+      el('playBtnLabel').textContent = t('play');
+      updateStatusBadge();
+      updateActiveReadout();
+    };
+
+    sourceNode.start(0, safeOffset);
+
+    const tick = () => {
+      if (!isPlaying) return;
+      const cur = currentPlayTime();
+      playOffset = cur;
+      el('playPos').textContent = dsp.formatTimecode(cur);
+      el('timecode').textContent = dsp.formatTimecode(cur);
+
+      // Show short window live meter of currently playing audio
+      const idx = Math.floor(cur * take.sampleRate);
+      const winLen = Math.min(2048, processed.length - idx);
+      if (winLen > 0) {
+        let p = 0, s = 0;
+        for (let i = 0; i < winLen; i++) {
+          const v = processed[idx + i];
+          const a = Math.abs(v);
+          if (a > p) p = a;
+          s += v * v;
+        }
+        const rms = Math.sqrt(s / winLen);
+        el('peakDb').textContent = dsp.formatDb(dsp.linearToDb(p));
+        el('rmsDb').textContent = dsp.formatDb(dsp.linearToDb(rms));
+        drawMeter(p, rms, p >= dsp.CLIP_THRESHOLD);
+      }
+      drawWaveform();
+      playRaf = requestAnimationFrame(tick);
+    };
+    playRaf = requestAnimationFrame(tick);
+  } catch {
+    stopPlayback();
+    showNotice(t('micError'));
+  }
+}
+
+// Recording engine (Chunked Int16 PCM — iOS Safari safe, zero COOP/COEP)
+async function startRecording() {
+  stopPlayback();
+  showNotice('');
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    showNotice(t('micUnavailable'));
+    return;
+  }
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        echoCancellation: false,
+        autoGainControl: false,
+        noiseSuppression: Boolean(settings.browserNs)
+      }
+    });
+  } catch (err) {
+    const denied = err && (err.name === 'NotAllowedError' || err.name === 'PermissionDeniedError');
+    showNotice(denied ? t('micDenied') : t('micError'));
+    return;
+  }
+
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    recContext = new AudioCtx();
+    if (recContext.state === 'suspended') {
+      await recContext.resume();
+    }
+    recStream = stream;
+    recSampleRate = recContext.sampleRate || 48000;
+    recChunks = [];
+    recSampleCount = 0;
+    recClips = 0;
+    recLiveMarkers = [];
+    recLiveWave = [];
+    memWarned = false;
+    isRecording = true;
+    isPaused = false;
+
+    recSource = recContext.createMediaStreamSource(stream);
+    recProcessor = recContext.createScriptProcessor(4096, 1, 1);
+    // Route through zero-gain node so ScriptProcessor stays active without mic feedback
+    recMuteGain = recContext.createGain();
+    recMuteGain.gain.value = 0;
+
+    recProcessor.onaudioprocess = ev => {
+      if (!isRecording || isPaused) return;
+      const input = ev.inputBuffer.getChannelData(0);
+      const gainLin = dsp.dbToLinear(settings.gainDb);
+      const int16 = new Int16Array(input.length);
+      let peak = 0;
+      let sumSq = 0;
+      let chunkClips = 0;
+
+      for (let i = 0; i < input.length; i++) {
+        // Save clean raw signal (scaled only slightly if user wants input gain trim)
+        const raw = input[i];
+        const metered = raw * gainLin;
+        const absM = Math.abs(metered);
+        if (absM > peak) peak = absM;
+        if (absM >= dsp.CLIP_THRESHOLD) chunkClips++;
+        sumSq += metered * metered;
+        const c = dsp.clamp(raw, -1, 1);
+        int16[i] = c < 0 ? Math.round(c * 32768) : Math.round(c * 32767);
+      }
+
+      recChunks.push(int16);
+      recSampleCount += int16.length;
+      recClips += chunkClips;
+      livePeak = peak;
+      liveRms = Math.sqrt(sumSq / input.length);
+      if (chunkClips > 0) clipFlashUntil = performance.now() + 900;
+      recLiveWave.push(peak);
+      if (recLiveWave.length > 360) recLiveWave.shift();
+
+      if (!memWarned && (recSampleCount / recSampleRate) >= SOFT_LIMIT_SECONDS) {
+        memWarned = true;
+        showNotice(t('memWarn'));
+      }
+    };
+
+    recSource.connect(recProcessor);
+    recProcessor.connect(recMuteGain);
+    recMuteGain.connect(recContext.destination);
+
+    el('recordBtn').setAttribute('aria-pressed', 'true');
+    el('recordBtnLabel').textContent = t('stop');
+    el('pauseBtn').hidden = false;
+    el('pauseBtnLabel').textContent = t('pause');
+    el('playBtn').disabled = true;
+    el('exportWavBtn').disabled = true;
+    updateStatusBadge();
+    renderMarkers();
+
+    const meterLoop = () => {
+      if (!isRecording) return;
+      const secs = recSampleCount / recSampleRate;
+      el('timecode').textContent = dsp.formatTimecode(secs);
+      el('playPos').textContent = dsp.formatTimecode(secs);
+      el('takeDuration').textContent = dsp.formatTimecode(secs);
+      el('wavSizeHint').textContent = dsp.formatBytes(dsp.estimateWavBytes(recSampleCount, settings.channels));
+      el('peakDb').textContent = dsp.formatDb(dsp.linearToDb(livePeak));
+      el('rmsDb').textContent = dsp.formatDb(dsp.linearToDb(liveRms));
+      el('clipCount').textContent = String(recClips);
+      el('clipCount').parentElement.classList.toggle('has-clips', recClips > 0);
+      if (livePeak >= dsp.CLIP_THRESHOLD) {
+        el('meterAlert').textContent = t('clipWarn');
+        el('meterAlert').hidden = false;
+      } else if (performance.now() > clipFlashUntil) {
+        el('meterAlert').hidden = true;
+      }
+      drawMeter(livePeak, liveRms, livePeak >= dsp.CLIP_THRESHOLD);
+      drawWaveform();
+      liveMeterRaf = requestAnimationFrame(meterLoop);
+    };
+    liveMeterRaf = requestAnimationFrame(meterLoop);
+  } catch {
+    cleanupRecordingAudio();
+    isRecording = false;
+    isPaused = false;
+    showNotice(t('micError'));
+  }
+}
+
+function cleanupRecordingAudio() {
+  cancelAnimationFrame(liveMeterRaf);
+  if (recProcessor) {
+    try { recProcessor.onaudioprocess = null; recProcessor.disconnect(); } catch {}
+    recProcessor = null;
+  }
+  if (recSource) {
+    try { recSource.disconnect(); } catch {}
+    recSource = null;
+  }
+  if (recMuteGain) {
+    try { recMuteGain.disconnect(); } catch {}
+    recMuteGain = null;
+  }
+  if (recStream) {
+    for (const track of recStream.getTracks()) {
+      try { track.stop(); } catch {}
+    }
+    recStream = null;
+  }
+  if (recContext) {
+    try { recContext.close(); } catch {}
+    recContext = null;
+  }
+}
+
+function stopRecording() {
+  if (!isRecording) return;
+  cleanupRecordingAudio();
+  isRecording = false;
+  isPaused = false;
+  el('recordBtn').setAttribute('aria-pressed', 'false');
+  el('recordBtnLabel').textContent = t('record');
+  el('pauseBtn').hidden = true;
+  el('playBtn').disabled = false;
+  el('exportWavBtn').disabled = false;
+
+  if (recSampleCount > 0) {
+    const floatSamples = dsp.chunksToFloat32(recChunks, recSampleCount);
+    const id = 'take-' + Date.now();
+    const num = String(takeCounter++).padStart(2, '0');
+    const take = {
+      id,
+      name: t('takeDefaultPrefix') + ' ' + num,
+      sampleRate: recSampleRate,
+      samples: floatSamples,
+      duration: recSampleCount / recSampleRate,
+      clips: recClips,
+      createdAt: new Date().toISOString(),
+      isDemo: false,
+      markers: recLiveMarkers.slice()
+    };
+    takes.unshift(take);
+    activeTakeId = id;
+    playOffset = 0;
+    safeSaveState();
+  }
+  recChunks = [];
+  recSampleCount = 0;
+  recLiveMarkers = [];
+  recLiveWave = [];
+  updateStatusBadge();
+  renderTakes();
+  renderMarkers();
+  updateActiveReadout();
+}
+
+function togglePauseRecording() {
+  if (!isRecording) return;
+  isPaused = !isPaused;
+  el('pauseBtnLabel').textContent = isPaused ? t('resume') : t('pause');
+  updateStatusBadge();
+}
+
+// Export WAV
+function exportActiveWav() {
+  const take = getActiveTake();
+  if (!take || isRecording) return;
+  const btn = el('exportWavBtn');
+  btn.disabled = true;
+  el('exportWavLabel').textContent = t('exporting');
+  setTimeout(() => {
+    try {
+      const audio = getProcessedSamples(take, false);
+      const wavBuf = dsp.encodeWav(audio, take.sampleRate, settings.channels);
+      const blob = new Blob([wavBuf], { type: 'audio/wav' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const safeName = take.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '-').trim().slice(0, 48) || 'pod-take';
+      a.setAttribute('href', url);
+      a.download = safeName + '.wav';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showToast(t('wavSaved') + ' (' + dsp.formatBytes(wavBuf.byteLength) + ')', 2400);
+    } catch {
+      showNotice(t('wavFailed'));
+    } finally {
+      el('exportWavLabel').textContent = t('exportWav');
+      btn.disabled = false;
+    }
+  }, 20);
+}
+
+// JSON backup (markers, take metadata & filter presets)
+function exportJsonBackup() {
+  try {
+    const payload = {
+      app: 'pod-recorder',
+      release: RELEASE,
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: new Date().toISOString(),
+      settings,
+      takesMeta: takes.map(item => ({
+        name: item.name,
+        duration: Number(item.duration.toFixed(2)),
+        sampleRate: item.sampleRate,
+        clips: item.clips,
+        isDemo: Boolean(item.isDemo),
+        createdAt: item.createdAt,
+        markers: item.markers
+      }))
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.setAttribute('href', url);
+    a.download = 'pod-recorder-notes-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    showToast(t('backupExported'), 2000);
+  } catch {
+    showNotice(t('backupInvalid'));
+  }
+}
+
+function importJsonBackup(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const parsed = JSON.parse(String(reader.result || ''));
+      if (!parsed || typeof parsed !== 'object' || parsed.app !== 'pod-recorder') {
+        throw Error('Invalid backup format');
+      }
+      if (parsed.settings && typeof parsed.settings === 'object') {
+        const s = parsed.settings;
+        settings = {
+          highpass: Boolean(s.highpass),
+          highpassHz: s.highpassHz === 120 ? 120 : 80,
+          denoise: Boolean(s.denoise),
+          voiceEq: Boolean(s.voiceEq),
+          limiter: Boolean(s.limiter),
+          normalize: Boolean(s.normalize),
+          gainDb: dsp.clamp(Number(s.gainDb) || 0, -12, 12),
+          listenMode: s.listenMode === 'raw' ? 'raw' : 'processed',
+          channels: s.channels === 2 ? 2 : 1,
+          browserNs: Boolean(s.browserNs)
+        };
+      }
+      if (Array.isArray(parsed.takesMeta)) {
+        const demoEntry = parsed.takesMeta.find(x => x && x.isDemo);
+        const demoTake = takes.find(x => x.isDemo);
+        if (demoTake && demoEntry) {
+          if (typeof demoEntry.name === 'string' && demoEntry.name.trim()) {
+            demoTake.name = demoEntry.name.trim().slice(0, 64);
+          }
+          if (Array.isArray(demoEntry.markers)) {
+            demoTake.markers = demoEntry.markers
+              .filter(m => m && Number.isFinite(m.time))
+              .map(m => ({
+                id: 'm-' + Math.random().toString(36).slice(2, 8),
+                time: dsp.clamp(Number(m.time), 0, demoTake.duration),
+                note: String(m.note || t('markerDefault')).slice(0, 80)
+              }));
+          }
+        }
+      }
+      processedCache.clear();
+      updateFxUI();
+      renderTakes();
+      renderMarkers();
+      updateActiveReadout();
+      safeSaveState();
+      showToast(t('backupImported'), 2200);
+    } catch {
+      showNotice(t('backupInvalid'));
+    }
+  };
+  reader.readAsText(file);
+}
+
+// Event bindings
+el('help').onclick = () => helpDialog.showModal();
+el('recordBtn').onclick = () => {
+  if (isRecording) stopRecording();
+  else startRecording();
+};
+el('pauseBtn').onclick = togglePauseRecording;
+el('playBtn').onclick = () => {
+  if (isPlaying) stopPlayback();
+  else startPlayback(playOffset);
+};
+el('markBtn').onclick = () => addMarker();
+el('markerAddBtn').onclick = () => addMarker();
+el('markerNoteInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    addMarker();
+  }
+});
+el('exportWavBtn').onclick = exportActiveWav;
+
+function bindFxToggle(id, field) {
+  el(id).onclick = () => {
+    settings[field] = !settings[field];
+    processedCache.clear();
+    updateFxUI();
+    updateActiveReadout();
+    safeSaveState();
+    if (isPlaying) startPlayback(playOffset);
+  };
+}
+bindFxToggle('fxHighpassBtn', 'highpass');
+bindFxToggle('fxDenoiseBtn', 'denoise');
+bindFxToggle('fxVoiceEqBtn', 'voiceEq');
+bindFxToggle('fxLimiterBtn', 'limiter');
+bindFxToggle('fxNormalizeBtn', 'normalize');
+
+el('listenProcessedBtn').onclick = () => {
+  settings.listenMode = 'processed';
+  updateFxUI();
+  updateActiveReadout();
+  safeSaveState();
+  if (isPlaying) startPlayback(playOffset);
+};
+el('listenRawBtn').onclick = () => {
+  settings.listenMode = 'raw';
+  updateFxUI();
+  updateActiveReadout();
+  safeSaveState();
+  if (isPlaying) startPlayback(playOffset);
+};
+
+el('gainSlider').addEventListener('input', () => {
+  settings.gainDb = Number(el('gainSlider').value) || 0;
+  el('gainValue').textContent = (settings.gainDb > 0 ? '+' : '') + settings.gainDb.toFixed(1) + ' dB';
+  processedCache.clear();
+  updateActiveReadout();
+  safeSaveState();
+});
+
+el('prefHighpassFreq').onchange = () => {
+  settings.highpassHz = Number(el('prefHighpassFreq').value) === 120 ? 120 : 80;
+  processedCache.clear();
+  updateFxUI();
+  updateActiveReadout();
+  safeSaveState();
+  if (isPlaying) startPlayback(playOffset);
+};
+
+el('prefChannels').onchange = () => {
+  settings.channels = Number(el('prefChannels').value) === 2 ? 2 : 1;
+  updateActiveReadout();
+  safeSaveState();
+};
+
+el('prefBrowserNs').onchange = () => {
+  settings.browserNs = Boolean(el('prefBrowserNs').checked);
+  safeSaveState();
+};
+
+el('prefResetBtn').onclick = () => {
+  settings = Object.assign({}, DEFAULT_SETTINGS);
+  processedCache.clear();
+  updateFxUI();
+  updateActiveReadout();
+  safeSaveState();
+  showToast(t('prefResetDone'), 1800);
+};
+
+el('exportJsonBtn').onclick = exportJsonBackup;
+el('importJsonBtn').onclick = () => el('importJsonInput').click();
+el('importJsonInput').onchange = e => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  importJsonBackup(file);
+};
+
+el('shareBtn').onclick = async () => {
+  const shareUrl = location.protocol === 'file:'
+    ? 'https://peterkuo.github.io/pod-recorder/'
+    : location.origin + location.pathname;
+  const payload = {
+    title: t('appTitle'),
+    text: t('shareText'),
+    url: shareUrl
+  };
+  try {
+    if (navigator.share) {
+      await navigator.share(payload);
+      return;
+    }
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+  }
+  const text = t('appTitle') + ' — ' + t('shareText') + ' ' + shareUrl;
+  try {
+    await navigator.clipboard.writeText(text);
+    showToast(t('shareDone'), 2000);
+  } catch {
+    showToast(shareUrl, 3200);
+  }
+};
+
+// Global keyboard shortcuts
+document.addEventListener('keydown', e => {
+  const tag = e.target?.tagName;
+  const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+  if (e.key === '?' && !typing && !e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    if (!helpDialog.open) helpDialog.showModal();
+    return;
+  }
+  if (helpDialog.open || typing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === ' ') {
+    e.preventDefault();
+    if (!isRecording) {
+      if (isPlaying) stopPlayback();
+      else startPlayback(playOffset);
+    }
+  } else if (e.key.toLowerCase() === 'r') {
+    e.preventDefault();
+    if (isRecording) stopRecording();
+    else startRecording();
+  } else if (e.key.toLowerCase() === 'm') {
+    e.preventDefault();
+    addMarker();
+  }
+});
+
+// Safe global error handler (no dead white screens)
+window.addEventListener('error', () => {
+  showNotice(t('micError'));
+});
+window.addEventListener('unhandledrejection', () => {
+  showNotice(t('micError'));
+});
+
+window.addEventListener('resize', () => {
+  drawWaveform();
+  if (!isRecording && !isPlaying) updateActiveReadout();
+});
+
+// Initialization with instant playable Demo Take
+function init() {
+  const saved = safeLoadState();
+  if (saved?.settings) {
+    const s = saved.settings;
+    settings = {
+      highpass: s.highpass !== undefined ? Boolean(s.highpass) : DEFAULT_SETTINGS.highpass,
+      highpassHz: s.highpassHz === 120 ? 120 : 80,
+      denoise: s.denoise !== undefined ? Boolean(s.denoise) : DEFAULT_SETTINGS.denoise,
+      voiceEq: s.voiceEq !== undefined ? Boolean(s.voiceEq) : DEFAULT_SETTINGS.voiceEq,
+      limiter: s.limiter !== undefined ? Boolean(s.limiter) : DEFAULT_SETTINGS.limiter,
+      normalize: Boolean(s.normalize),
+      gainDb: dsp.clamp(Number(s.gainDb) || 0, -12, 12),
+      listenMode: s.listenMode === 'raw' ? 'raw' : 'processed',
+      channels: s.channels === 2 ? 2 : 1,
+      browserNs: Boolean(s.browserNs)
+    };
+  }
+  if (Number.isInteger(saved?.takeCounter) && saved.takeCounter > 0) {
+    takeCounter = saved.takeCounter;
+  }
+
+  const demo = dsp.synthesizeDemoTake(48000);
+  const demoMarkers = Array.isArray(saved?.demoMeta?.markers)
+    ? saved.demoMeta.markers.filter(m => m && Number.isFinite(m.time)).map(m => ({
+      id: m.id || ('m-' + Math.random().toString(36).slice(2, 8)),
+      time: dsp.clamp(Number(m.time), 0, demo.duration),
+      note: String(m.note || 'Marker').slice(0, 80)
+    }))
+    : [
+      { id: 'demo-m1', time: 0.35, note: currentLang() === 'zh-TW' ? '開場問候' : 'Opening intro' },
+      { id: 'demo-m2', time: 2.40, note: currentLang() === 'zh-TW' ? '收尾重點' : 'Closing line' }
+    ];
+
+  const demoTake = {
+    id: 'demo-take',
+    name: (typeof saved?.demoMeta?.name === 'string' && saved.demoMeta.name.trim())
+      ? saved.demoMeta.name.trim().slice(0, 64)
+      : t('demoTakeName'),
+    sampleRate: demo.sampleRate,
+    samples: demo.samples,
+    duration: demo.duration,
+    clips: 0,
+    createdAt: new Date().toISOString(),
+    isDemo: true,
+    markers: demoMarkers
+  };
+
+  takes = [demoTake];
+  activeTakeId = demoTake.id;
+
+  updateFxUI();
+  translate();
+}
+
+init();
+</script>
+</body>
+</html>
