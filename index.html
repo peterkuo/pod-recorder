@@ -37,7 +37,7 @@
           </svg>
         </span>
         <strong id="appTitle" data-text="appTitle">Pod Recorder</strong>
-        <small id="version" class="version-tag" dir="ltr">v001 · Beta by TaiOne</small>
+        <small id="version" class="version-tag" dir="ltr">v002 · Beta by TaiOne</small>
       </div>
       <div class="topbar-actions">
         <span id="stateBadge" class="state-badge" data-state="idle" role="status" aria-live="polite" data-text="statusIdle">Ready</span>
@@ -281,6 +281,21 @@
         <a href="./LICENSE" dir="ltr">© 2026 TaiOne · MIT License</a>
       </div>
     </footer>
+  </dialog>
+
+  <dialog id="renameDialog" aria-labelledby="renameTitle">
+    <form method="dialog" class="dialog-head">
+      <h2 id="renameTitle" data-text="takeRename">Rename</h2>
+      <button id="renameCloseBtn" value="cancel" aria-label="Close">×</button>
+    </form>
+    <form id="renameForm">
+      <label for="renameInput" data-text="renamePrompt">Rename take:</label>
+      <input id="renameInput" class="rename-input" type="text" maxlength="64" autocomplete="off">
+      <div class="rename-actions">
+        <button id="renameCancelBtn" type="button" class="btn btn-outline" data-text="close">Close</button>
+        <button type="submit" class="btn btn-secondary" data-text="takeRename">Rename</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast" popover="manual" role="status" aria-live="polite">

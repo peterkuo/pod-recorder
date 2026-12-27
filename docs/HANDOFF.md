@@ -10,7 +10,7 @@
 - 類別：(C) 可泛化工具（無 `data-region` 硬地區限定）；分享按鈕歸類 R053 純個人即時工具 → 置於「？」說明頁頂端。
 
 ## 使用者已確認的偏好、專案例外及原因
-- 首發版號：`v001 · Beta`（`version.js` 為 `const RELEASE = 'v001';`，頁首純文字 `v001 · Beta by TaiOne`）。
+- 首發版號：`v002 · Beta`（`version.js` 為 `const RELEASE = 'v002';`，頁首純文字 `v002 · Beta by TaiOne`）。
 - 雙語 Beta 期：提供完整繁體中文（`zh-TW`）與英文（`en`）UI，其餘 16 語系保留範本完整系統文字＋英文專業工具詞備援；`tools/directory-names.json` 已填妥全 18 語系公開名稱。
 - 當次授權範圍：依使用者明確指示完成建立、實作、自動化測試驗收、本機 Git 首次提交、登記 Local `catalog.mjs` 與釋放鎖；**嚴禁**本對話執行 `gh repo create`、推送 GitHub 或修改 `webApps`。
 
@@ -80,3 +80,8 @@ node tools/preview.mjs
 - **正式網址**：https://peterkuo.github.io/pod-recorder/
 - **發布版號**：v001
 - **公關佇列**：已透過 `publish-app.mjs pod-recorder --sync --queue` 投遞至 `webApps` 待合批收錄。
+
+## Wave 3 底線修繕紀錄（v002）
+- 補齊 `#toast:not(:popover-open):not(.show) { display: none; }`（R098/R154）。
+- `renameTake()` 原生 `window.prompt()` 改為內嵌 `<dialog id="renameDialog">`（置於 `#helpDialog` 之後，複用既有 18 語系字典鍵 `takeRename`/`renamePrompt`/`close`）。
+- 升版 `v002`、重建 `offline.html` 並封存 `history/v001.html`；`verify.mjs` + `dsp.test.mjs` 25/25 PASS、`stability-lint` 0 error（1 warn）、`stability-smoke` 8/8 PASS。

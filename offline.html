@@ -1090,10 +1090,33 @@ pre {
   transition: opacity 0.16s ease;
 }
 
+#toast:not(:popover-open):not(.show) {
+  display: none;
+}
+
 #toast:popover-open,
 #toast.show {
   opacity: 1;
   pointer-events: auto;
+}
+
+.rename-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .toast-undo {
@@ -1207,7 +1230,7 @@ pre {
           </svg>
         </span>
         <strong id="appTitle" data-text="appTitle">Pod Recorder</strong>
-        <small id="version" class="version-tag" dir="ltr">v001 · Beta by TaiOne</small>
+        <small id="version" class="version-tag" dir="ltr">v002 · Beta by TaiOne</small>
       </div>
       <div class="topbar-actions">
         <span id="stateBadge" class="state-badge" data-state="idle" role="status" aria-live="polite" data-text="statusIdle">Ready</span>
@@ -1453,12 +1476,27 @@ SOFTWARE.</pre></details>
     </footer>
   </dialog>
 
+  <dialog id="renameDialog" aria-labelledby="renameTitle">
+    <form method="dialog" class="dialog-head">
+      <h2 id="renameTitle" data-text="takeRename">Rename</h2>
+      <button id="renameCloseBtn" value="cancel" aria-label="Close">×</button>
+    </form>
+    <form id="renameForm">
+      <label for="renameInput" data-text="renamePrompt">Rename take:</label>
+      <input id="renameInput" class="rename-input" type="text" maxlength="64" autocomplete="off">
+      <div class="rename-actions">
+        <button id="renameCancelBtn" type="button" class="btn btn-outline" data-text="close">Close</button>
+        <button type="submit" class="btn btn-secondary" data-text="takeRename">Rename</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="toast" popover="manual" role="status" aria-live="polite">
     <span id="toastText"></span>
     <button id="toastUndo" class="toast-undo" type="button" hidden data-text="takeUndo">Undo</button>
   </div>
 <script>
-const RELEASE = 'v001';
+const RELEASE = 'v002';
 </script>
 <script>
 'use strict';
@@ -3312,18 +3350,56 @@ function selectTake(id) {
   updateActiveReadout();
 }
 
+let pendingRenameId = null;
+
 function renameTake(id) {
   const take = takes.find(item => item.id === id);
   if (!take) return;
-  const next = window.prompt(t('renamePrompt'), take.name);
-  if (next === null) return;
-  const trimmed = next.trim().slice(0, 64);
-  if (!trimmed) return;
-  take.name = trimmed;
-  safeSaveState();
-  renderTakes();
-  updateActiveReadout();
+  const dlg = el('renameDialog');
+  const input = el('renameInput');
+  if (!dlg || !input || typeof dlg.showModal !== 'function') return;
+  pendingRenameId = id;
+  input.value = take.name;
+  if (!dlg.open) dlg.showModal();
+  input.focus();
+  input.select();
 }
+
+function wireRenameDialog() {
+  const dlg = el('renameDialog');
+  const form = el('renameForm');
+  const input = el('renameInput');
+  const cancelBtn = el('renameCancelBtn');
+  if (!dlg || !form || !input) return;
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const take = takes.find(item => item.id === pendingRenameId);
+    const trimmed = input.value.trim().slice(0, 64);
+    pendingRenameId = null;
+    dlg.close();
+    if (!take || !trimmed) return;
+    take.name = trimmed;
+    safeSaveState();
+    renderTakes();
+    updateActiveReadout();
+  });
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
+      pendingRenameId = null;
+      dlg.close();
+    };
+  }
+  dlg.addEventListener('click', ev => {
+    if (ev.target === dlg) {
+      pendingRenameId = null;
+      dlg.close();
+    }
+  });
+  dlg.addEventListener('close', () => {
+    pendingRenameId = null;
+  });
+}
+wireRenameDialog();
 
 function deleteTake(id) {
   const idx = takes.findIndex(item => item.id === id);

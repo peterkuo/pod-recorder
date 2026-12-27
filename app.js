@@ -699,18 +699,56 @@ function selectTake(id) {
   updateActiveReadout();
 }
 
+let pendingRenameId = null;
+
 function renameTake(id) {
   const take = takes.find(item => item.id === id);
   if (!take) return;
-  const next = window.prompt(t('renamePrompt'), take.name);
-  if (next === null) return;
-  const trimmed = next.trim().slice(0, 64);
-  if (!trimmed) return;
-  take.name = trimmed;
-  safeSaveState();
-  renderTakes();
-  updateActiveReadout();
+  const dlg = el('renameDialog');
+  const input = el('renameInput');
+  if (!dlg || !input || typeof dlg.showModal !== 'function') return;
+  pendingRenameId = id;
+  input.value = take.name;
+  if (!dlg.open) dlg.showModal();
+  input.focus();
+  input.select();
 }
+
+function wireRenameDialog() {
+  const dlg = el('renameDialog');
+  const form = el('renameForm');
+  const input = el('renameInput');
+  const cancelBtn = el('renameCancelBtn');
+  if (!dlg || !form || !input) return;
+  form.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const take = takes.find(item => item.id === pendingRenameId);
+    const trimmed = input.value.trim().slice(0, 64);
+    pendingRenameId = null;
+    dlg.close();
+    if (!take || !trimmed) return;
+    take.name = trimmed;
+    safeSaveState();
+    renderTakes();
+    updateActiveReadout();
+  });
+  if (cancelBtn) {
+    cancelBtn.onclick = () => {
+      pendingRenameId = null;
+      dlg.close();
+    };
+  }
+  dlg.addEventListener('click', ev => {
+    if (ev.target === dlg) {
+      pendingRenameId = null;
+      dlg.close();
+    }
+  });
+  dlg.addEventListener('close', () => {
+    pendingRenameId = null;
+  });
+}
+wireRenameDialog();
 
 function deleteTake(id) {
   const idx = takes.findIndex(item => item.id === id);

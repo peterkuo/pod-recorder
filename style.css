@@ -1076,10 +1076,33 @@ pre {
   transition: opacity 0.16s ease;
 }
 
+#toast:not(:popover-open):not(.show) {
+  display: none;
+}
+
 #toast:popover-open,
 #toast.show {
   opacity: 1;
   pointer-events: auto;
+}
+
+.rename-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
 }
 
 .toast-undo {
